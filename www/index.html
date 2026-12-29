@@ -370,6 +370,20 @@
   .menu-screen.profile-open .account-panel { display:block !important; }
   .menu-screen.profile-open .account-panel { margin-top:0; }
   .menu-home-btn { margin-bottom: 8px; }
+  .match-browser { margin-top:18px; padding:14px; background:#151815; border:1px solid var(--oeg-line); border-radius:4px; }
+  .match-browser-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
+  .match-browser-head strong { display:block; color:var(--oeg-accent2); font-size:13px; letter-spacing:.1em; }
+  .match-browser-head span { display:block; color:var(--oeg-muted); font-size:9px; letter-spacing:.12em; margin-top:3px; }
+  .match-browser-list { display:grid; gap:7px; }
+  .match-browser-card { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px; background:#20251f; border:1px solid var(--oeg-line); border-left:3px solid #697263; }
+  .match-browser-info { min-width:0; }
+  .match-browser-title { color:var(--oeg-text); font-size:12px; font-weight:900; letter-spacing:.06em; }
+  .match-browser-meta { color:var(--oeg-muted); font-size:10px; margin-top:4px; }
+  .match-browser-card button { flex:0 0 auto; }
+  .match-browser-card button:disabled { opacity:.45; cursor:not-allowed; }
+  .match-browser-empty { padding:18px 10px; border:1px dashed #454d42; color:var(--oeg-muted); text-align:center; font-size:10px; letter-spacing:.08em; }
+  .match-browser-foot { color:var(--oeg-muted); font-size:10px; margin-top:9px; min-height:14px; }
+  @media(max-width:420px) { .match-browser-card { align-items:flex-start; flex-direction:column; } .match-browser-card button { width:100%; } }
   @media(max-width:480px) { .menu-actions { grid-template-columns: 1fr; } .menu-btn { min-height:72px; } .main-menu { padding:20px 14px; } }
 
 
@@ -545,7 +559,16 @@ canvas#board { border-radius:0!important; }
     <div class="lobby-actions">
       <button class="menu-btn primary" id="createMatchBtn" type="button"><strong>CREATE MATCH</strong><span>Host a new multiplayer room.</span></button>
       <button class="menu-btn" id="dummyMatchBtn" type="button"><strong>DUMMY TEST MATCH</strong><span>Play a local match against bot opponents. No second account needed.</span></button>
-      <div class="join-row"><input class="account-input" id="roomCodeInput" maxlength="6" placeholder="ROOM CODE" autocomplete="off"><button class="pill" id="joinMatchBtn" type="button">JOIN MATCH</button></div>
+      <section class="match-browser" aria-label="Available multiplayer matches">
+        <div class="match-browser-head">
+          <div><strong>OPEN MATCHES</strong><span id="matchBrowserCount">LIVE LOBBIES</span></div>
+          <button class="pill" id="refreshMatchesBtn" type="button">↻ REFRESH</button>
+        </div>
+        <div class="match-browser-list" id="matchBrowserList">
+          <div class="match-browser-empty">SIGN IN TO FIND OPEN MATCHES.</div>
+        </div>
+        <div class="match-browser-foot" id="matchBrowserStatus" role="status" aria-live="polite">Live match list connects when you sign in.</div>
+      </section>
     </div>
     <div class="lobby-room" id="lobbyRoom" hidden>
       <div class="room-code-display">ROOM CODE <strong id="roomCodeDisplay">------</strong></div>
@@ -722,6 +745,7 @@ document.getElementById("lobbyBackBtn").addEventListener("click", () => {
 });
 let activeMatchId = null;
 let stopMatchListener = null;
+let stopMatchBrowserListener = null;
 let stopBoardsListener = null;
 let activeMatch = null;
 let startedMatchId = null;
@@ -752,6 +776,90 @@ function makeRoomCode() {
   let code = "";
   for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
   return code;
+}
+function renderMatchBrowser(snapshot) {
+  const root = document.getElementById("matchBrowserList");
+  const count = document.getElementById("matchBrowserCount");
+  const status = document.getElementById("matchBrowserStatus");
+  if (!root || !count || !status) return;
+  const matches = snapshot.docs.map(item => ({ id:item.id, ...item.data() }))
+    .filter(match => match.status === "waiting" &&
+      Array.isArray(match.players) && match.players.length < Number(match.maxPlayers || 0))
+    .sort((a,b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+  count.textContent = matches.length + (matches.length === 1 ? " OPEN LOBBY" : " OPEN LOBBIES");
+  root.replaceChildren();
+  if (!matches.length) {
+    const empty = document.createElement("div");
+    empty.className = "match-browser-empty";
+    empty.textContent = "NO OPEN MATCHES RIGHT NOW. CREATE ONE AND START THE ACTION.";
+    root.appendChild(empty);
+    status.textContent = "LIVE · Waiting for a new lobby…";
+    return;
+  }
+  for (const match of matches) {
+    const players = Array.isArray(match.players) ? match.players : [];
+    const maxPlayers = Number(match.maxPlayers) || 2;
+    const alreadyIn = players.includes(auth.currentUser?.uid);
+    const card = document.createElement("div");
+    card.className = "match-browser-card";
+    const info = document.createElement("div");
+    info.className = "match-browser-info";
+    const title = document.createElement("div");
+    title.className = "match-browser-title";
+    title.textContent = (match.mode || "NORMAL").toUpperCase() + "  /  " + (match.format || (maxPlayers + "P")).toUpperCase();
+    const meta = document.createElement("div");
+    meta.className = "match-browser-meta";
+    meta.textContent = players.length + " / " + maxPlayers + " PLAYERS  ·  " +
+      (match.hostUid === auth.currentUser?.uid ? "HOSTED BY YOU" : "OPEN MATCH") +
+      (match.code ? "  ·  " + match.code : "");
+    info.append(title, meta);
+    const join = document.createElement("button");
+    join.className = "pill active";
+    join.type = "button";
+    join.textContent = alreadyIn ? "YOUR ROOM" : "JOIN";
+    join.disabled = alreadyIn || Boolean(activeMatchId && activeMatchId !== match.id);
+    join.addEventListener("click", () => joinMatchById(match.id));
+    card.append(info, join);
+    root.appendChild(card);
+  }
+  status.textContent = "LIVE · Match list updates automatically.";
+}
+function startMatchBrowser() {
+  if (stopMatchBrowserListener) { stopMatchBrowserListener(); stopMatchBrowserListener = null; }
+  const root = document.getElementById("matchBrowserList");
+  const status = document.getElementById("matchBrowserStatus");
+  if (!auth?.currentUser || !db) {
+    if (root) root.innerHTML = '<div class="match-browser-empty">SIGN IN TO FIND OPEN MATCHES.</div>';
+    if (status) status.textContent = "Sign in to browse multiplayer matches.";
+    document.getElementById("matchBrowserCount").textContent = "OFFLINE";
+    return;
+  }
+  if (status) status.textContent = "Connecting to live lobbies…";
+  const waitingMatches = query(collection(db, "matches"), where("status", "==", "waiting"));
+  stopMatchBrowserListener = onSnapshot(waitingMatches, renderMatchBrowser, error => {
+    if (status) status.textContent = "MATCH BROWSER ERROR: " + error.message +
+      " · Firestore must allow signed-in players to read waiting matches.";
+  });
+}
+async function joinMatchById(matchId) {
+  if (!auth?.currentUser || !db) return lobbyMessage("Please sign in first: open Profile & Settings.", true);
+  try {
+    const roomRef = doc(db, "matches", matchId);
+    await runTransaction(db, async transaction => {
+      const snap = await transaction.get(roomRef);
+      if (!snap.exists()) throw new Error("That match no longer exists.");
+      const data = snap.data();
+      const players = Array.isArray(data.players) ? data.players : [];
+      if (data.status !== "waiting") throw new Error("That match has already started.");
+      if (players.includes(auth.currentUser.uid)) return;
+      if (players.length >= Number(data.maxPlayers || 0)) throw new Error("That match is full.");
+      transaction.update(roomRef, { players: arrayUnion(auth.currentUser.uid) });
+    });
+    watchMatch(matchId);
+    lobbyMessage("Joined match. Get ready!");
+  } catch (error) {
+    lobbyMessage("Could not join match: " + error.message, true);
+  }
 }
 function showMatch(match) {
   activeMatch = match;
@@ -1321,26 +1429,8 @@ document.getElementById("createMatchBtn").addEventListener("click", async () => 
     lobbyMessage("Create failed: " + error.message, true);
   } finally { btn.disabled = false; }
 });
-document.getElementById("joinMatchBtn").addEventListener("click", async () => {
-  if (!auth?.currentUser || !db) return lobbyMessage("Please sign in first: open Profile & Settings.", true);
-  const code = document.getElementById("roomCodeInput").value.trim().toUpperCase();
-  if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) return lobbyMessage("Enter a valid 6-character room code.", true);
-  try {
-    const found = await getDocs(query(collection(db, "matches"), where("code", "==", code), where("status", "==", "waiting")));
-    if (found.empty) return lobbyMessage("No waiting room found with that code.", true);
-    const roomRef = found.docs[0].ref;
-    await runTransaction(db, async transaction => {
-      const snap = await transaction.get(roomRef);
-      if (!snap.exists()) throw new Error("Room not found.");
-      const data = snap.data();
-      if (data.status !== "waiting") throw new Error("That match has already started.");
-      if (data.players.includes(auth.currentUser.uid)) return;
-      if (data.players.length >= data.maxPlayers) throw new Error("That room is full.");
-      transaction.update(roomRef, { players: arrayUnion(auth.currentUser.uid) });
-    });
-    watchMatch(roomRef.id);
-    lobbyMessage("Joined room " + code + ".");
-  } catch (error) { lobbyMessage("Join failed: " + error.message, true); }
+document.getElementById("refreshMatchesBtn").addEventListener("click", () => {
+  startMatchBrowser();
 });
 document.getElementById("readyBtn").addEventListener("click", async () => {
   if (!activeMatchId || !activeMatch || !auth?.currentUser) return;
@@ -1437,8 +1527,11 @@ async function bootAuth() {
     if (user) {
       identityEl.textContent = "Signed in as " + (user.displayName || user.email || "player");
       setStatus("You're signed in. Your game session is saved on this device.");
+      startMatchBrowser();
     } else {
       identityEl.textContent = "Not signed in";
+      if (stopMatchBrowserListener) { stopMatchBrowserListener(); stopMatchBrowserListener = null; }
+      startMatchBrowser();
     }
   });
 }
