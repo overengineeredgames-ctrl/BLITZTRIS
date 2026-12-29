@@ -706,6 +706,8 @@ function showMatch(match) {
   }
 }
 function watchMatch(matchId) {
+  if (stopRematchListener) { stopRematchListener(); stopRematchListener = null; }
+  myRematchVote = null;
   if (stopMatchListener) stopMatchListener();
   if (stopBoardsListener) stopBoardsListener();
   if (stopAttacksListener) { stopAttacksListener(); stopAttacksListener = null; }
