@@ -297,6 +297,7 @@
   body.mode-mobile .score-val { font-size: 22px; }
 
   .account-panel {
+    display: none;
     width: 100%; max-width: 780px; background: #081120;
     border: 1px solid #173463; border-radius: 12px; padding: 12px;
   }
@@ -376,12 +377,12 @@
   .multiplayer-arena.show { display:block; }
   .arena-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
   .arena-head strong { color:#67e8f9; letter-spacing:.1em; }
-  .arena-boards { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:8px; }
-  .arena-player { background:#030711; border:1px solid #1e427d; border-radius:9px; padding:8px; min-width:0; }
+  .arena-boards { display:flex; flex-wrap:wrap; align-items:flex-start; justify-content:flex-start; gap:8px; }
+  .arena-player { width:116px; max-width:calc(50% - 4px); background:#030711; border:1px solid #1e427d; border-radius:9px; padding:7px; min-width:0; }
   .arena-player.me { border-color:#38bdf8; }
-  .arena-player-head { display:flex; justify-content:space-between; gap:6px; color:#bfdbfe; font-size:11px; font-weight:800; margin-bottom:6px; }
+  .arena-player-head { display:flex; justify-content:space-between; gap:6px; color:#bfdbfe; font-size:10px; font-weight:800; margin-bottom:6px; }
   .arena-player-head span:last-child { color:#67e8f9; }
-  .mini-board { display:grid; grid-template-columns:repeat(10,1fr); gap:1px; background:#10213b; padding:2px; border-radius:4px; aspect-ratio:1/2; }
+  .mini-board { display:grid; width:90px; max-width:100%; margin:0 auto; grid-template-columns:repeat(10,minmax(0,1fr)); gap:1px; background:#10213b; padding:2px; border-radius:4px; aspect-ratio:1/2; }
   .mini-cell { background:#02050b; min-width:0; min-height:0; border-radius:1px; }
   .mini-cell.filled { background:var(--cell-color,#38bdf8); box-shadow:inset 0 1px rgba(255,255,255,.22); }
   .arena-note { color:#93c5fd; font-size:11px; margin-top:8px; }
