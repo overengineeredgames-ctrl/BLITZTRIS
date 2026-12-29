@@ -448,7 +448,7 @@ function isEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 function authEmailForUsername(username) {
-  return username + "@accounts.blitztris.invalid";
+  return username + "@" + firebaseConfig.authDomain;
 }
 
 async function bootAuth() {
