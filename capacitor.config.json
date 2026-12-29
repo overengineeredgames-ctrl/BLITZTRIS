@@ -1,0 +1,6 @@
+{
+  "appId": "com.blitztris.game",
+  "appName": "BLITZTRIS",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
