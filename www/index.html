@@ -580,6 +580,7 @@ let activeMatch = null;
 let startedMatchId = null;
 let latestBoards = {};
 let countdownStartedFor = null;
+let boardPublishTimer = null;
 
 function lobbyMessage(message, isError = false) {
   const el = document.getElementById("lobbyStatus");
@@ -662,6 +663,10 @@ function launchMultiplayerMatch(match) {
   document.getElementById("arenaStatus").textContent = "Match live · " + match.players.length + " players";
   if (typeof window.startMultiplayerRun === "function") window.startMultiplayerRun(match.mode);
   publishMyBoard("playing");
+  if (boardPublishTimer) clearInterval(boardPublishTimer);
+  // Publish the live falling piece as well as the locked board.
+  // A 2-second cadence keeps Firestore traffic reasonable for this prototype.
+  boardPublishTimer = setInterval(() => publishMyBoard("playing"), 2000);
   if (stopBoardsListener) stopBoardsListener();
   stopBoardsListener = onSnapshot(collection(db, "matches", activeMatchId, "boards"), snap => {
     latestBoards = {};
@@ -1011,11 +1016,20 @@ window.startMultiplayerRun = function(selectedMode) {
   startOverlayEl.classList.remove("show");
 };
 window.getBlitzSnapshot = function() {
-  return {
-    board: board.map(row => row.slice()),
-    score,
-    lines
-  };
+  const visibleBoard = board.map(row => row.slice());
+  if (current && current.mat) {
+    for (let y = 0; y < current.mat.length; y++) {
+      for (let x = 0; x < current.mat[y].length; x++) {
+        if (!current.mat[y][x]) continue;
+        const bx = current.x + x;
+        const by = current.y + y;
+        if (by >= 0 && by < ROWS && bx >= 0 && bx < COLS) {
+          visibleBoard[by][bx] = current.color || "#38bdf8";
+        }
+      }
+    }
+  }
+  return { board: visibleBoard, score, lines };
 };
 const COLS = 10;
 const ROWS = 20;
