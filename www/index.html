@@ -762,6 +762,15 @@ function launchMultiplayerMatch(match) {
 function showMultiplayerResults(playerIds) {
   const results = document.getElementById("matchResults");
   if (results.classList.contains("show")) return;
+  stopDummyBots();
+  if (isDummyMatch && typeof window.getBlitzSnapshot === "function") {
+    const snap = window.getBlitzSnapshot();
+    latestBoards[dummyPlayerId] = {
+      uid: dummyPlayerId, name: "YOU", board: snap.board.flat(), score: snap.score,
+      lines: snap.lines, status: over ? "out" : "playing",
+      duration: document.getElementById("timer")?.textContent || "00:00.00"
+    };
+  }
   if (boardPublishTimer) { clearInterval(boardPublishTimer); boardPublishTimer = null; }
   if (typeof window.finishMultiplayerRun === "function") window.finishMultiplayerRun();
   const standings = playerIds.map(uid => {
@@ -1041,6 +1050,17 @@ function startDummyBots() {
         };
       }
     });
+    if (!over && Math.random() < 0.018) {
+      const attackers = dummyBots.filter(bot => bot.status === "playing");
+      if (attackers.length) {
+        const attacker = attackers[Math.floor(Math.random()*attackers.length)];
+        const attack = ["overdrive","roulette","shuffle"][Math.floor(Math.random()*3)];
+        if (typeof window.applyBlitzAttack === "function") {
+          window.applyBlitzAttack(attack, attacker.name);
+          document.getElementById("attackStatus").textContent = "BOT ATTACK: " + attacker.name + " used " + attack.toUpperCase() + "!";
+        }
+      }
+    }
     renderArenaBoards(dummyMatchPlayers);
     const alive = dummyBots.filter(bot=>bot.status==="playing").length + (over ? 0 : 1);
     document.getElementById("arenaStatus").textContent = alive + " PLAYERS ACTIVE · LOCAL BOT MATCH";
