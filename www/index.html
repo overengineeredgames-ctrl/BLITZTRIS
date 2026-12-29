@@ -1430,7 +1430,7 @@ function lockPieceAt(px, py) {
   spawnNext();
   renderShop();
   if (document.getElementById("multiplayerArena")?.classList.contains("show") && typeof window.publishBlitzBoard === "function") {
-    window.publishBlitzBoard();
+    window.publishBlitzBoard(over ? "out" : "playing");
   }
 }
 
