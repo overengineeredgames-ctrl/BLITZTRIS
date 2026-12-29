@@ -142,6 +142,15 @@
     padding: 12px;
   }
   .overlay.show { display: flex; }
+  .start-overlay {
+    position: absolute; inset: 6px; z-index: 5; display: none;
+    align-items: center; justify-content: center; flex-direction: column;
+    gap: 12px; text-align: center; padding: 18px;
+    border-radius: 6px; background: rgba(2, 6, 14, .94);
+  }
+  .start-overlay.show { display: flex; }
+  .start-overlay strong { color: #38bdf8; font-size: clamp(28px, 8vw, 48px); letter-spacing: .08em; }
+  .start-overlay span { color: #bfdbfe; font-size: 14px; font-weight: 800; }
   .sidebar {
     flex: 1;
     min-width: 162px;
@@ -412,6 +421,10 @@
   <div class="main">
     <div class="board-shell" id="boardShell">
       <canvas id="board" width="300" height="600"></canvas>
+      <div class="start-overlay" id="startOverlay">
+        <strong id="startOverlayTitle">READY?</strong>
+        <span id="startOverlayHint">PRESS S TO START</span>
+      </div>
       <div class="combo-banner" id="comboBanner"></div>
       <div class="overlay" id="gameOver">
         <div style="font-size:22px;font-weight:900;color:#38bdf8;letter-spacing:0.1em;">RUN ENDED</div>
@@ -482,6 +495,11 @@ const menuStatusEl = document.getElementById("menuStatus");
 document.getElementById("menuSolo").addEventListener("click", () => {
   document.body.classList.remove("menu-screen", "profile-open");
   startRun("Easy");
+  gameStarted = false;
+  awaitingStart = true;
+  startOverlayTitleEl.textContent = "READY?";
+  startOverlayHintEl.textContent = "PRESS S TO START";
+  startOverlayEl.classList.add("show");
 });
 document.getElementById("menuMultiplayer").addEventListener("click", () => {
   menuStatusEl.textContent = "Multiplayer is planned for a future update. The current solo game is unchanged.";
@@ -501,6 +519,9 @@ document.getElementById("homeBtn").addEventListener("click", () => {
   menuStatusEl.textContent = "";
 });
 
+const startOverlayEl = document.getElementById("startOverlay");
+const startOverlayTitleEl = document.getElementById("startOverlayTitle");
+const startOverlayHintEl = document.getElementById("startOverlayHint");
 const statusEl = document.getElementById("accountStatus");
 const identityEl = document.getElementById("accountIdentity");
 const identifierEl = document.getElementById("accountIdentifier");
@@ -515,6 +536,9 @@ const googleLoginBtn = document.getElementById("googleLoginBtn");
 let auth = null;
 let db = null;
 let busy = false;
+let gameStarted = true;
+let awaitingStart = false;
+let countdownEndsAt = 0;
 
 function setStatus(message, isError = false) {
   statusEl.textContent = message;
@@ -1262,6 +1286,10 @@ function hardDrop() {
 
 function startRun(newMode) {
   if (newMode) mode = newMode;
+  gameStarted = true;
+  awaitingStart = false;
+  countdownEndsAt = 0;
+  startOverlayEl.classList.remove("show");
   document.querySelectorAll("[data-mode]").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.mode === mode);
   });
@@ -1450,6 +1478,15 @@ document.addEventListener("keydown", (e) => {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) {
     e.preventDefault();
   }
+  if (e.code === "KeyS" && awaitingStart) {
+    e.preventDefault();
+    awaitingStart = false;
+    countdownEndsAt = performance.now() + 5000;
+    startOverlayTitleEl.textContent = "5";
+    startOverlayHintEl.textContent = "GET READY";
+    return;
+  }
+  if (awaitingStart || countdownEndsAt > 0) return;
   if (e.code === "Digit1") return triggerItem("clock");
   if (e.code === "Digit2") return triggerItem("eye");
   if (e.code === "Digit3") return triggerItem("phase");
@@ -1503,7 +1540,19 @@ document.getElementById("tSwap").addEventListener("click", () => triggerItem("sw
 function loop(now) {
   const dt = Math.min(100, now - lastFrame);
   lastFrame = now;
-  if (!over && !document.body.classList.contains("menu-screen")) {
+  if (countdownEndsAt > 0) {
+    const remaining = countdownEndsAt - now;
+    if (remaining <= 0) {
+      countdownEndsAt = 0;
+      gameStarted = true;
+      runStart = now;
+      startOverlayEl.classList.remove("show");
+    } else {
+      startOverlayTitleEl.textContent = String(Math.ceil(remaining / 1000));
+      startOverlayHintEl.textContent = "STARTING...";
+    }
+  }
+  if (!over && gameStarted && !document.body.classList.contains("menu-screen")) {
     timerEl.textContent = formatTime(now - runStart);
     if (!antiGravActive) {
       let interval = MODES[mode].baseDropMs;
