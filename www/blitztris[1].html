@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>BLITZTRIS</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    background: #04070d;
+    color: #e8f1ff;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 10px 20px;
+    gap: 10px;
+    background: radial-gradient(circle at 50% 0%, #0b1c3d 0%, #04070d 55%);
+  }
+  body.phase-active {
+    background: radial-gradient(circle at 50% 0%, #0d3a7a 0%, #030916 60%);
+  }
+  .topbar {
+    width: 100%;
+    max-width: 780px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: #081120;
+    border: 1px solid #173463;
+    border-radius: 12px;
+    padding: 8px 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .brand h1 {
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 0.14em;
+    color: #38bdf8;
+    text-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+  }
+  .timer {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    font-weight: 700;
+    color: #93c5fd;
+  }
+  .controls-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .pill {
+    background: #0d1d38;
+    color: #bfdbfe;
+    border: 1px solid #1e427d;
+    border-radius: 8px;
+    padding: 5px 9px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+  .pill.active {
+    background: #0284c7;
+    color: #ffffff;
+    border-color: #38bdf8;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
+  }
+  .main {
+    width: 100%;
+    max-width: 780px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 12px;
+  }
+  .board-shell {
+    position: relative;
+    background: #070e1c;
+    border: 2px solid #1d4ed8;
+    border-radius: 12px;
+    padding: 6px;
+    box-shadow: 0 0 24px rgba(29, 78, 216, 0.35);
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .board-shell.phase-glow {
+    border-color: #38bdf8;
+    box-shadow: 0 0 32px rgba(56, 189, 248, 0.78);
+  }
+  .board-shell.antigrav-glow {
+    border-color: #60a5fa;
+    box-shadow: 0 0 28px rgba(96, 165, 250, 0.65);
+  }
+  canvas#board {
+    display: block;
+    background: #02050b;
+    border-radius: 6px;
+    touch-action: manipulation;
+  }
+  .combo-banner {
+    position: absolute;
+    left: 50%;
+    top: 38%;
+    transform: translate(-50%, -50%) scale(0.9);
+    pointer-events: none;
+    font-size: 24px;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    color: #e0f2fe;
+    text-shadow: 0 0 18px #38bdf8, 0 0 32px #2563eb;
+    opacity: 0;
+    transition: opacity 0.15s, transform 0.15s;
+    white-space: nowrap;
+  }
+  .combo-banner.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+  .overlay {
+    position: absolute;
+    inset: 6px;
+    background: rgba(2, 6, 14, 0.88);
+    border-radius: 6px;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+    padding: 12px;
+  }
+  .overlay.show { display: flex; }
+  .sidebar {
+    flex: 1;
+    min-width: 162px;
+    max-width: 270px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card {
+    background: #081120;
+    border: 1px solid #173463;
+    border-radius: 12px;
+    padding: 10px;
+  }
+  .label {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: #60a5fa;
+    margin-bottom: 5px;
+  }
+  .score-val {
+    font-size: 26px;
+    font-weight: 900;
+    color: #f0f9ff;
+    line-height: 1.05;
+  }
+  .last-rating {
+    margin-top: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #38bdf8;
+    min-height: 15px;
+  }
+  .next-row {
+    display: flex;
+    gap: 8px;
+    justify-content: space-between;
+  }
+  .next-row canvas {
+    background: #030711;
+    border: 1px solid #132c54;
+    border-radius: 6px;
+    flex: 1;
+  }
+  .locked-badge {
+    display: none;
+    text-align: center;
+    padding: 14px 8px;
+    border-radius: 8px;
+    background: #030711;
+    border: 1px dashed #2563eb;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: #60a5fa;
+  }
+  .item-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .item-btn {
+    width: 100%;
+    text-align: left;
+    background: #0c1b36;
+    color: #e8f1ff;
+    border: 1px solid #1d4ed8;
+    border-radius: 9px;
+    padding: 8px 9px;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s, transform 0.08s;
+  }
+  .item-btn:hover:not(:disabled) {
+    background: #132a54;
+    border-color: #38bdf8;
+  }
+  .item-btn:active:not(:disabled) { transform: scale(0.98); }
+  .item-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .item-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 800;
+    gap: 6px;
+  }
+  .item-cost {
+    color: #38bdf8;
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+  }
+  .item-sub {
+    font-size: 10px;
+    color: #93c5fd;
+    margin-top: 2px;
+  }
+  .status-line {
+    margin-top: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #7dd3fc;
+    min-height: 15px;
+  }
+  .keybinds {
+    font-size: 11px;
+    color: #93c5fd;
+    line-height: 1.55;
+  }
+  .touch-pad {
+    width: 100%;
+    max-width: 440px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 7px;
+  }
+  .touch-btn {
+    background: #0c1b36;
+    color: #e0f2fe;
+    border: 1px solid #1d4ed8;
+    border-radius: 10px;
+    padding: 13px 6px;
+    font-size: 13px;
+    font-weight: 900;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    user-select: none;
+  }
+  .touch-btn:active {
+    background: #0284c7;
+    border-color: #7dd3fc;
+  }
+  .touch-btn.wide {
+    grid-column: span 2;
+    background: #1d4ed8;
+  }
+  body.mode-pc .touch-pad { display: none; }
+  body.mode-mobile .keybinds-card { display: none; }
+  body.mode-mobile .sidebar { max-width: 185px; min-width: 145px; }
+  body.mode-mobile .score-val { font-size: 22px; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <h1>BLITZTRIS</h1>
+      <span class="timer" id="timer">00:00.00</span>
+    </div>
+    <div class="controls-top">
+      <button class="pill active" data-mode="Easy">EASY</button>
+      <button class="pill" data-mode="Normal">NORMAL</button>
+      <button class="pill" data-mode="Hard">HARD</button>
+      <button class="pill" id="deviceToggle">PC</button>
+      <button class="pill" id="restartBtn">RESET</button>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="board-shell" id="boardShell">
+      <canvas id="board" width="300" height="600"></canvas>
+      <div class="combo-banner" id="comboBanner"></div>
+      <div class="overlay" id="gameOver">
+        <div style="font-size:22px;font-weight:900;color:#38bdf8;letter-spacing:0.1em;">RUN ENDED</div>
+        <div id="finalStats" style="font-size:13px;color:#bfdbfe;"></div>
+        <button class="pill active" id="retryBtn" style="padding:9px 18px;font-size:12px;">PLAY AGAIN</button>
+      </div>
+    </div>
+
+    <div class="sidebar">
+      <div class="card">
+        <div class="label" id="modeLabel">Score · Easy (7-Bag)</div>
+        <div class="score-val" id="score">0</div>
+        <div class="last-rating" id="lastRating">Score hidden until lock</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Next 2</div>
+        <div class="next-row" id="nextRow">
+          <canvas id="next0" width="90" height="64"></canvas>
+          <canvas id="next1" width="90" height="64"></canvas>
+        </div>
+        <div class="locked-badge" id="lockedBadge">LOCKED / HIDDEN</div>
+      </div>
+
+      <div class="card">
+        <div class="label" id="shopLabel">One-Time Items</div>
+        <div class="item-list" id="itemList"></div>
+        <div class="status-line" id="statusLine"></div>
+      </div>
+
+      <div class="card keybinds-card">
+        <div class="label">PC Keys</div>
+        <div class="keybinds">
+          A / D or Left / Right: Move<br>
+          W / Up: Rotate · S / Down: Soft drop<br>
+          Space: Hard drop · Enter: Launch block<br>
+          1 Clock · 2 Eye · 3 Phase · 4 Anti-Grav · 5 Swap
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="touch-pad" id="touchPad">
+    <button class="touch-btn" id="tLeft">LEFT</button>
+    <button class="touch-btn" id="tRotate">ROT</button>
+    <button class="touch-btn" id="tRight">RIGHT</button>
+    <button class="touch-btn" id="tDown">SOFT</button>
+    <button class="touch-btn wide" id="tDrop">DROP / LAUNCH</button>
+    <button class="touch-btn wide" id="tSwap">SWAP PIECE</button>
+  </div>
+
+<script>
+const COLS = 10;
+const ROWS = 20;
+const SHAPES = {
+  I: { color: "#38bdf8", mat: [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]] },
+  O: { color: "#93c5fd", mat: [[1,1],[1,1]] },
+  T: { color: "#2563eb", mat: [[0,1,0],[1,1,1],[0,0,0]] },
+  S: { color: "#0ea5e9", mat: [[0,1,1],[1,1,0],[0,0,0]] },
+  Z: { color: "#60a5fa", mat: [[1,1,0],[0,1,1],[0,0,0]] },
+  J: { color: "#1d4ed8", mat: [[1,0,0],[1,1,1],[0,0,0]] },
+  L: { color: "#7dd3fc", mat: [[0,0,1],[1,1,1],[0,0,0]] }
+};
+const BASE_TYPES = Object.keys(SHAPES);
+const SWAP_MAP = { L: "J", J: "L", S: "Z", Z: "S", T: "I", I: "T", O: "T" };
+
+const MODES = {
+  Easy: {
+    bagSize: 7,
+    hideNext: false,
+    costs: { clock: 55, eye: 40, phase: 75, antigrav: 65, swap: 50 },
+    baseDropMs: 430
+  },
+  Normal: {
+    bagSize: 9,
+    hideNext: false,
+    costs: { clock: 60, eye: 45, phase: 80, antigrav: 70, swap: 55 },
+    baseDropMs: 360
+  },
+  Hard: {
+    bagSize: 12,
+    hideNext: true,
+    costs: { clock: 95, eye: 75, phase: 125, antigrav: 110, swap: 90 },
+    baseDropMs: 310
+  }
+};
+
+const ITEM_ORDER = ["phase", "antigrav", "clock", "eye", "swap"];
+const ITEM_META = {
+  clock: { key: "1", name: "Clock", desc: "Slow time for 2.0s" },
+  eye: { key: "2", name: "Eye", desc: "Target columns only (no rotation)" },
+  phase: { key: "3", name: "Phase", desc: "Pass through blocks & boost speed" },
+  antigrav: { key: "4", name: "Anti-Gravity", desc: "Float blocks & launch 1 skyward" },
+  swap: { key: "5", name: "Swap", desc: "Mirror L/J, S/Z or alternate shape" }
+};
+
+const boardCanvas = document.getElementById("board");
+const ctx = boardCanvas.getContext("2d");
+const nextCtxs = [
+  document.getElementById("next0").getContext("2d"),
+  document.getElementById("next1").getContext("2d")
+];
+const boardShell = document.getElementById("boardShell");
+const timerEl = document.getElementById("timer");
+const scoreEl = document.getElementById("score");
+const modeLabelEl = document.getElementById("modeLabel");
+const lastRatingEl = document.getElementById("lastRating");
+const nextRowEl = document.getElementById("nextRow");
+const lockedBadgeEl = document.getElementById("lockedBadge");
+const shopLabelEl = document.getElementById("shopLabel");
+const itemListEl = document.getElementById("itemList");
+const statusLineEl = document.getElementById("statusLine");
+const comboBannerEl = document.getElementById("comboBanner");
+const gameOverEl = document.getElementById("gameOver");
+const finalStatsEl = document.getElementById("finalStats");
+const deviceToggleBtn = document.getElementById("deviceToggle");
+
+let isMobile = window.matchMedia("(pointer: coarse)").matches || window.innerWidth <= 680;
+let cellSize = isMobile ? 20 : 30;
+let mode = "Easy";
+let board = [];
+let bag = [];
+let queue = [];
+let current = null;
+let score = 0;
+let lines = 0;
+let runStart = 0;
+let dropAcc = 0;
+let lastFrame = 0;
+let over = false;
+let slowUntil = 0;
+let eyeHint = null;
+let phaseActive = false;
+let antiGravActive = false;
+let antiGravBlocks = [];
+let antiGravCursor = 0;
+let launchedBlocks = [];
+let particles = [];
+let shakePower = 0;
+let flashAlpha = 0;
+let comboTimeout = 0;
+let usedItems = {};
+let hardSlotIndex = 0;
+let hardBoughtThisLock = false;
+
+function applyDeviceMode() {
+  document.body.classList.toggle("mode-mobile", isMobile);
+  document.body.classList.toggle("mode-pc", !isMobile);
+  deviceToggleBtn.textContent = isMobile ? "MOBILE" : "PC";
+  cellSize = isMobile ? 20 : 30;
+  boardCanvas.width = COLS * cellSize;
+  boardCanvas.height = ROWS * cellSize;
+}
+
+function emptyBoard() {
+  return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+}
+
+function cloneMat(m) {
+  return m.map(r => r.slice());
+}
+
+function rotateMat(m) {
+  const n = m.length;
+  const out = Array.from({ length: n }, () => Array(n).fill(0));
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      out[x][n - 1 - y] = m[y][x];
+    }
+  }
+  return out;
+}
+
+function uniqueRotations(mat) {
+  const seen = new Set();
+  const list = [];
+  let cur = cloneMat(mat);
+  for (let i = 0; i < 4; i++) {
+    const key = cur.map(r => r.join("")).join("/");
+    if (!seen.has(key)) {
+      seen.add(key);
+      list.push(cur);
+    }
+    cur = rotateMat(cur);
+  }
+  return list;
+}
+
+function refillBag() {
+  const size = MODES[mode].bagSize;
+  const items = BASE_TYPES.slice();
+  while (items.length < size) {
+    items.push(BASE_TYPES[Math.floor(Math.random() * BASE_TYPES.length)]);
+  }
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = items[i];
+    items[i] = items[j];
+    items[j] = tmp;
+  }
+  bag.push(...items);
+}
+
+function ensureQueue() {
+  while (queue.length < 3) {
+    if (!bag.length) refillBag();
+    queue.push(bag.shift());
+  }
+}
+
+function makePiece(type) {
+  const mat = cloneMat(SHAPES[type].mat);
+  return {
+    type,
+    color: SHAPES[type].color,
+    mat,
+    x: Math.floor((COLS - mat[0].length) / 2),
+    y: 0
+  };
+}
+
+function collides(b, mat, px, py) {
+  for (let y = 0; y < mat.length; y++) {
+    for (let x = 0; x < mat[y].length; x++) {
+      if (!mat[y][x]) continue;
+      const gx = px + x;
+      const gy = py + y;
+      if (gx < 0 || gx >= COLS || gy >= ROWS) return true;
+      if (gy >= 0 && b[gy][gx]) return true;
+    }
+  }
+  return false;
+}
+
+function outOfBounds(mat, px, py) {
+  for (let y = 0; y < mat.length; y++) {
+    for (let x = 0; x < mat[y].length; x++) {
+      if (!mat[y][x]) continue;
+      const gx = px + x;
+      const gy = py + y;
+      if (gx < 0 || gx >= COLS || gy >= ROWS) return true;
+    }
+  }
+  return false;
+}
+
+function overlapsLocked(b, mat, px, py) {
+  for (let y = 0; y < mat.length; y++) {
+    for (let x = 0; x < mat[y].length; x++) {
+      if (!mat[y][x]) continue;
+      const gx = px + x;
+      const gy = py + y;
+      if (gy >= 0 && gy < ROWS && gx >= 0 && gx < COLS && b[gy][gx]) return true;
+    }
+  }
+  return false;
+}
+
+function spawnParticles(px, py, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1.4 + Math.random() * 4.5;
+    particles.push({
+      x: px,
+      y: py,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 1.2,
+      life: 1,
+      size: 2 + Math.random() * 3.5,
+      color
+    });
+  }
+}
+
+function showCombo(text) {
+  comboBannerEl.textContent = text;
+  comboBannerEl.classList.add("show");
+  clearTimeout(comboTimeout);
+  comboTimeout = setTimeout(() => comboBannerEl.classList.remove("show"), 650);
+}
+
+function placeAndClear(b, mat, px, py, color, emitFx) {
+  const next = b.map(r => r.slice());
+  for (let y = 0; y < mat.length; y++) {
+    for (let x = 0; x < mat[y].length; x++) {
+      if (!mat[y][x]) continue;
+      const gx = px + x;
+      const gy = py + y;
+      if (gy >= 0 && gy < ROWS && gx >= 0 && gx < COLS) {
+        next[gy][gx] = color;
+      }
+    }
+  }
+  let cleared = 0;
+  for (let y = ROWS - 1; y >= 0; y--) {
+    if (next[y].every(Boolean)) {
+      if (emitFx) {
+        for (let x = 0; x < COLS; x++) {
+          spawnParticles((x + 0.5) * cellSize, (y + 0.5) * cellSize, "#38bdf8", 6);
+        }
+      }
+      next.splice(y, 1);
+      next.unshift(Array(COLS).fill(null));
+      cleared++;
+      y++;
+    }
+  }
+  if (emitFx && cleared > 0) {
+    shakePower = Math.min(12, 4 + cleared * 3);
+    if (cleared >= 2) {
+      flashAlpha = 0.42;
+      showCombo(cleared + "X COMBO!");
+    }
+  }
+  return { board: next, cleared };
+}
+
+function evaluateBoard(b, cleared) {
+  const heights = Array(COLS).fill(0);
+  let holes = 0;
+  for (let x = 0; x < COLS; x++) {
+    let seen = false;
+    for (let y = 0; y < ROWS; y++) {
+      if (b[y][x]) {
+        if (!seen) {
+          heights[x] = ROWS - y;
+          seen = true;
+        }
+      } else if (seen) {
+        holes++;
+      }
+    }
+  }
+  const agg = heights.reduce((a, c) => a + c, 0);
+  let bump = 0;
+  for (let x = 0; x < COLS - 1; x++) {
+    bump += Math.abs(heights[x] - heights[x + 1]);
+  }
+  return cleared * 125 - agg * 4.5 - holes * 26 - bump * 3.1;
+}
+
+function occupiedColumns(mat, px) {
+  const cols = [];
+  for (let x = 0; x < mat[0].length; x++) {
+    for (let y = 0; y < mat.length; y++) {
+      if (mat[y][x]) {
+        cols.push(px + x);
+        break;
+      }
+    }
+  }
+  return cols;
+}
+
+function allPlacements(b, type) {
+  const list = [];
+  for (const mat of uniqueRotations(SHAPES[type].mat)) {
+    let minX = COLS;
+    let maxX = -COLS;
+    for (let y = 0; y < mat.length; y++) {
+      for (let x = 0; x < mat[y].length; x++) {
+        if (mat[y][x]) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+        }
+      }
+    }
+    for (let px = -minX; px <= COLS - 1 - maxX; px++) {
+      if (collides(b, mat, px, 0)) continue;
+      let py = 0;
+      while (!collides(b, mat, px, py + 1)) py++;
+      const res = placeAndClear(b, mat, px, py, SHAPES[type].color, false);
+      list.push({
+        mat,
+        x: px,
+        y: py,
+        board: res.board,
+        cleared: res.cleared,
+        imm: evaluateBoard(res.board, res.cleared)
+      });
+    }
+  }
+  return list;
+}
+
+function lookahead(b, clearedNow, nextTwo, depth) {
+  const base = evaluateBoard(b, clearedNow);
+  if (depth >= nextTwo.length) return base;
+  const moves = allPlacements(b, nextTwo[depth]);
+  if (!moves.length) return base - 500;
+  moves.sort((a, c) => c.imm - a.imm);
+  let best = -Infinity;
+  for (const m of moves.slice(0, depth === 0 ? 5 : 3)) {
+    const val = base * 0.35 + lookahead(m.board, m.cleared, nextTwo, depth + 1) * 0.65;
+    if (val > best) best = val;
+  }
+  return best;
+}
+
+function analyzeCurrent() {
+  const nextTwo = [queue[0], queue[1]];
+  const candidates = allPlacements(board, current.type);
+  if (!candidates.length) return null;
+  let bestMove = candidates[0];
+  let bestVal = -Infinity;
+  let worstVal = Infinity;
+  for (const c of candidates) {
+    const v = lookahead(c.board, c.cleared, nextTwo, 0);
+    if (v > bestVal) {
+      bestVal = v;
+      bestMove = c;
+    }
+    if (v < worstVal) worstVal = v;
+  }
+  return { bestMove, bestVal, worstVal, nextTwo };
+}
+
+function spawnNext() {
+  ensureQueue();
+  const type = queue.shift();
+  ensureQueue();
+  current = makePiece(type);
+  eyeHint = null;
+  if (collides(board, current.mat, current.x, current.y)) {
+    over = true;
+    finalStatsEl.textContent = "Score: " + score + " · Time: " + timerEl.textContent;
+    gameOverEl.classList.add("show");
+  }
+}
+
+function resetPhaseState() {
+  phaseActive = false;
+  document.body.classList.remove("phase-active");
+  boardShell.classList.remove("phase-glow");
+}
+
+function lockPieceAt(px, py) {
+  const analysis = analyzeCurrent();
+  const res = placeAndClear(board, current.mat, px, py, current.color, true);
+  let gain = 20;
+  let tag = "OK";
+  if (analysis) {
+    const actualVal = lookahead(res.board, res.cleared, analysis.nextTwo, 0);
+    const span = Math.max(12, analysis.bestVal - analysis.worstVal);
+    const ratio = Math.max(0, Math.min(1, (actualVal - analysis.worstVal) / span));
+    gain = Math.round(12 + ratio * 95) + res.cleared * 60;
+    if (ratio >= 0.88) tag = "APEX";
+    else if (ratio >= 0.65) tag = "CLEAN";
+    else if (ratio >= 0.38) tag = "SOLID";
+    else tag = "ROUGH";
+  }
+  board = res.board;
+  score += gain;
+  lines += res.cleared;
+  lastRatingEl.textContent = tag + " LOCK: +" + gain;
+  resetPhaseState();
+  if (mode === "Hard") {
+    hardSlotIndex = (hardSlotIndex + 1) % ITEM_ORDER.length;
+    hardBoughtThisLock = false;
+  }
+  spawnNext();
+  renderShop();
+}
+
+function normalLandingY(mat, px, startY) {
+  let y = Math.min(startY, 0);
+  while (!collides(board, mat, px, y + 1)) y++;
+  return y;
+}
+
+function stepPhaseDown() {
+  const nextY = current.y + 1;
+  if (outOfBounds(current.mat, current.x, nextY)) {
+    const fallbackY = normalLandingY(current.mat, current.x, current.y);
+    lockPieceAt(current.x, fallbackY);
+    return;
+  }
+  const passedBlocked = overlapsLocked(board, current.mat, current.x, current.y);
+  current.y = nextY;
+  const nowFits = !collides(board, current.mat, current.x, current.y);
+  if (passedBlocked && nowFits) {
+    spawnParticles((current.x + 1.5) * cellSize, (current.y + 1.5) * cellSize, "#7dd3fc", 16);
+    shakePower = Math.max(shakePower, 5);
+    lockPieceAt(current.x, current.y);
+  }
+}
+
+function collectPlacedBlocks() {
+  const list = [];
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      if (board[y][x]) list.push({ x, y, color: board[y][x] });
+    }
+  }
+  return list;
+}
+
+function launchAntiGravBlock(idx) {
+  if (!antiGravActive || !antiGravBlocks.length) return;
+  const picked = antiGravBlocks[idx % antiGravBlocks.length];
+  board[picked.y][picked.x] = null;
+  launchedBlocks.push({
+    x: picked.x * cellSize,
+    y: picked.y * cellSize,
+    vy: -11,
+    color: picked.color
+  });
+  spawnParticles((picked.x + 0.5) * cellSize, (picked.y + 0.5) * cellSize, "#93c5fd", 18);
+  shakePower = Math.max(shakePower, 6);
+  antiGravActive = false;
+  antiGravBlocks = [];
+  boardShell.classList.remove("antigrav-glow");
+  renderShop();
+}
+
+function triggerItem(id) {
+  if (over || !current) return;
+  if (usedItems[id]) return;
+  if (mode === "Hard") {
+    if (hardBoughtThisLock || ITEM_ORDER[hardSlotIndex] !== id) return;
+  }
+  const cost = MODES[mode].costs[id];
+  if (score < cost) return;
+
+  if (id === "eye") {
+    const analysis = analyzeCurrent();
+    if (!analysis) return;
+    const cols = occupiedColumns(analysis.bestMove.mat, analysis.bestMove.x);
+    eyeHint = { minCol: Math.min(...cols), maxCol: Math.max(...cols) };
+  } else if (id === "clock") {
+    slowUntil = performance.now() + 2000;
+  } else if (id === "phase") {
+    phaseActive = true;
+    document.body.classList.add("phase-active");
+    boardShell.classList.add("phase-glow");
+  } else if (id === "antigrav") {
+    const blocks = collectPlacedBlocks();
+    if (!blocks.length) return;
+    antiGravBlocks = blocks;
+    antiGravCursor = 0;
+    antiGravActive = true;
+    boardShell.classList.add("antigrav-glow");
+  } else if (id === "swap") {
+    const nextType = SWAP_MAP[current.type] || "T";
+    const nextMat = cloneMat(SHAPES[nextType].mat);
+    let kickedX = current.x;
+    let found = false;
+    for (const k of [0, -1, 1, -2, 2]) {
+      if (phaseActive ? !outOfBounds(nextMat, current.x + k, current.y) : !collides(board, nextMat, current.x + k, current.y)) {
+        kickedX = current.x + k;
+        found = true;
+        break;
+      }
+    }
+    if (!found) return;
+    current.type = nextType;
+    current.color = SHAPES[nextType].color;
+    current.mat = nextMat;
+    current.x = kickedX;
+    eyeHint = null;
+    flashAlpha = 0.25;
+  }
+
+  score -= cost;
+  usedItems[id] = true;
+  if (mode === "Hard") hardBoughtThisLock = true;
+  renderShop();
+}
+
+function renderShop() {
+  scoreEl.textContent = score;
+  modeLabelEl.textContent = "Score · " + mode + " (" + MODES[mode].bagSize + "-Bag)";
+  nextRowEl.style.display = MODES[mode].hideNext ? "none" : "flex";
+  lockedBadgeEl.style.display = MODES[mode].hideNext ? "block" : "none";
+  shopLabelEl.textContent = mode === "Hard" ? "Rotating Slot (1 / Lock)" : "One-Time Items";
+
+  const visibleIds = mode === "Hard" ? [ITEM_ORDER[hardSlotIndex]] : ITEM_ORDER;
+  itemListEl.innerHTML = "";
+  for (const id of visibleIds) {
+    const meta = ITEM_META[id];
+    const cost = MODES[mode].costs[id];
+    const used = Boolean(usedItems[id]);
+    const blockedHard = mode === "Hard" && hardBoughtThisLock;
+    const btn = document.createElement("button");
+    btn.className = "item-btn";
+    btn.disabled = over || used || blockedHard || score < cost;
+    btn.innerHTML =
+      '<div class="item-top"><span>[' + meta.key + "] " + meta.name + '</span><span class="item-cost">' +
+      (used ? "USED" : cost + " pts") +
+      '</span></div><div class="item-sub">' + meta.desc + "</div>";
+    btn.addEventListener("click", () => triggerItem(id));
+    itemListEl.appendChild(btn);
+  }
+
+  const notes = [];
+  if (phaseActive) notes.push("PHASE OVERDRIVE");
+  if (antiGravActive) notes.push("TAP A FLOATING BLOCK");
+  const rem = slowUntil - performance.now();
+  if (rem > 0) notes.push("SLOW " + (rem / 1000).toFixed(1) + "s");
+  if (eyeHint) notes.push("EYE COLS " + (eyeHint.minCol + 1) + "-" + (eyeHint.maxCol + 1));
+  statusLineEl.textContent = notes.join(" · ");
+}
+
+function tryMove(dx, dy) {
+  if (over || !current || antiGravActive) return false;
+  if (phaseActive) {
+    if (!outOfBounds(current.mat, current.x + dx, current.y + dy)) {
+      current.x += dx;
+      current.y += dy;
+      return true;
+    }
+    return false;
+  }
+  if (!collides(board, current.mat, current.x + dx, current.y + dy)) {
+    current.x += dx;
+    current.y += dy;
+    return true;
+  }
+  return false;
+}
+
+function tryRotate() {
+  if (over || !current || antiGravActive) return;
+  const rot = rotateMat(current.mat);
+  for (const k of [0, -1, 1, -2, 2]) {
+    const ok = phaseActive
+      ? !outOfBounds(rot, current.x + k, current.y)
+      : !collides(board, rot, current.x + k, current.y);
+    if (ok) {
+      current.mat = rot;
+      current.x += k;
+      return;
+    }
+  }
+}
+
+function hardDrop() {
+  if (over || !current) return;
+  if (antiGravActive) {
+    launchAntiGravBlock(antiGravCursor);
+    return;
+  }
+  if (phaseActive) {
+    const landY = normalLandingY(current.mat, current.x, current.y);
+    lockPieceAt(current.x, landY);
+    dropAcc = 0;
+    return;
+  }
+  while (tryMove(0, 1)) {}
+  lockPieceAt(current.x, current.y);
+  dropAcc = 0;
+}
+
+function startRun(newMode) {
+  if (newMode) mode = newMode;
+  document.querySelectorAll("[data-mode]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.mode === mode);
+  });
+  board = emptyBoard();
+  bag = [];
+  queue = [];
+  score = 0;
+  lines = 0;
+  runStart = performance.now();
+  dropAcc = 0;
+  over = false;
+  slowUntil = 0;
+  eyeHint = null;
+  usedItems = {};
+  hardSlotIndex = 0;
+  hardBoughtThisLock = false;
+  antiGravActive = false;
+  antiGravBlocks = [];
+  launchedBlocks = [];
+  particles = [];
+  resetPhaseState();
+  boardShell.classList.remove("antigrav-glow");
+  gameOverEl.classList.remove("show");
+  lastRatingEl.textContent = "Score hidden until lock";
+  ensureQueue();
+  spawnNext();
+  renderShop();
+}
+
+function drawNext() {
+  if (MODES[mode].hideNext) return;
+  for (let i = 0; i < 2; i++) {
+    const c = nextCtxs[i];
+    c.clearRect(0, 0, 90, 64);
+    const type = queue[i];
+    if (!type) continue;
+    const mat = SHAPES[type].mat;
+    const s = 15;
+    const ox = Math.floor((90 - mat[0].length * s) / 2);
+    const oy = Math.floor((64 - mat.length * s) / 2);
+    for (let y = 0; y < mat.length; y++) {
+      for (let x = 0; x < mat[y].length; x++) {
+        if (!mat[y][x]) continue;
+        c.fillStyle = SHAPES[type].color;
+        c.fillRect(ox + x * s + 1, oy + y * s + 1, s - 2, s - 2);
+      }
+    }
+  }
+}
+
+function drawCellPx(px, py, size, color, strokeColor) {
+  ctx.fillStyle = color;
+  ctx.fillRect(px + 1, py + 1, size - 2, size - 2);
+  ctx.fillStyle = "rgba(224, 242, 254, 0.24)";
+  ctx.fillRect(px + 2, py + 2, size - 4, 4);
+  if (strokeColor) {
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px + 1, py + 1, size - 2, size - 2);
+  }
+}
+
+function draw(now) {
+  ctx.save();
+  if (shakePower > 0.2) {
+    ctx.translate((Math.random() - 0.5) * shakePower * 2, (Math.random() - 0.5) * shakePower * 2);
+    shakePower *= 0.84;
+  } else {
+    shakePower = 0;
+  }
+
+  ctx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+
+  if (eyeHint) {
+    const x = eyeHint.minCol * cellSize;
+    const w = (eyeHint.maxCol - eyeHint.minCol + 1) * cellSize;
+    ctx.fillStyle = "rgba(56, 189, 248, 0.16)";
+    ctx.fillRect(x, 0, w, ROWS * cellSize);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, 1, w - 2, ROWS * cellSize - 2);
+  }
+
+  ctx.strokeStyle = "#0b1a33";
+  ctx.lineWidth = 1;
+  for (let x = 1; x < COLS; x++) {
+    ctx.beginPath();
+    ctx.moveTo(x * cellSize, 0);
+    ctx.lineTo(x * cellSize, ROWS * cellSize);
+    ctx.stroke();
+  }
+  for (let y = 1; y < ROWS; y++) {
+    ctx.beginPath();
+    ctx.moveTo(0, y * cellSize);
+    ctx.lineTo(COLS * cellSize, y * cellSize);
+    ctx.stroke();
+  }
+
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const col = board[y][x];
+      if (!col) continue;
+      let bobY = 0;
+      let stroke = null;
+      if (antiGravActive) {
+        bobY = -4 + Math.sin(now * 0.008 + x * 0.7 + y * 0.4) * 3.5;
+        const selected = antiGravBlocks[antiGravCursor];
+        if (selected && selected.x === x && selected.y === y) stroke = "#ffffff";
+      }
+      drawCellPx(x * cellSize, y * cellSize + bobY, cellSize, col, stroke);
+    }
+  }
+
+  if (current && !over) {
+    ctx.save();
+    if (phaseActive) ctx.globalAlpha = 0.72;
+    for (let y = 0; y < current.mat.length; y++) {
+      for (let x = 0; x < current.mat[y].length; x++) {
+        if (!current.mat[y][x]) continue;
+        drawCellPx(
+          (current.x + x) * cellSize,
+          (current.y + y) * cellSize,
+          cellSize,
+          current.color,
+          phaseActive ? "#e0f2fe" : null
+        );
+      }
+    }
+    ctx.restore();
+  }
+
+  for (let i = launchedBlocks.length - 1; i >= 0; i--) {
+    const b = launchedBlocks[i];
+    b.y += b.vy;
+    b.vy -= 0.7;
+    drawCellPx(b.x, b.y, cellSize, b.color, "#e0f2fe");
+    if (b.y < -cellSize * 2) launchedBlocks.splice(i, 1);
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.life -= 0.04;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+      continue;
+    }
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x, p.y, p.size, p.size);
+    ctx.globalAlpha = 1;
+  }
+
+  if (flashAlpha > 0.01) {
+    ctx.fillStyle = "rgba(56, 189, 248, " + flashAlpha + ")";
+    ctx.fillRect(0, 0, boardCanvas.width, boardCanvas.height);
+    flashAlpha *= 0.85;
+  }
+
+  ctx.restore();
+  drawNext();
+}
+
+function formatTime(ms) {
+  const mins = Math.floor(ms / 60000);
+  const secs = Math.floor((ms % 60000) / 1000);
+  const hundredths = Math.floor((ms % 1000) / 10);
+  return (
+    String(mins).padStart(2, "0") + ":" +
+    String(secs).padStart(2, "0") + "." +
+    String(hundredths).padStart(2, "0")
+  );
+}
+
+boardCanvas.addEventListener("pointerdown", (e) => {
+  if (!antiGravActive || !antiGravBlocks.length) return;
+  const rect = boardCanvas.getBoundingClientRect();
+  const gx = Math.floor(((e.clientX - rect.left) / rect.width) * COLS);
+  const gy = Math.floor(((e.clientY - rect.top) / rect.height) * ROWS);
+  const idx = antiGravBlocks.findIndex(b => b.x === gx && b.y === gy);
+  if (idx >= 0) launchAntiGravBlock(idx);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) {
+    e.preventDefault();
+  }
+  if (e.code === "Digit1") return triggerItem("clock");
+  if (e.code === "Digit2") return triggerItem("eye");
+  if (e.code === "Digit3") return triggerItem("phase");
+  if (e.code === "Digit4") return triggerItem("antigrav");
+  if (e.code === "Digit5") return triggerItem("swap");
+  if (over) return;
+
+  if (antiGravActive) {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") {
+      antiGravCursor = (antiGravCursor - 1 + antiGravBlocks.length) % antiGravBlocks.length;
+    } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+      antiGravCursor = (antiGravCursor + 1) % antiGravBlocks.length;
+    } else if (e.code === "Enter" || e.code === "Space") {
+      launchAntiGravBlock(antiGravCursor);
+    }
+    return;
+  }
+
+  if (e.code === "ArrowLeft" || e.code === "KeyA") tryMove(-1, 0);
+  else if (e.code === "ArrowRight" || e.code === "KeyD") tryMove(1, 0);
+  else if (e.code === "ArrowUp" || e.code === "KeyW") tryRotate();
+  else if (e.code === "ArrowDown" || e.code === "KeyS") {
+    if (phaseActive) stepPhaseDown();
+    else if (!tryMove(0, 1)) lockPieceAt(current.x, current.y);
+    dropAcc = 0;
+  } else if (e.code === "Space") {
+    hardDrop();
+  }
+});
+
+document.querySelectorAll("[data-mode]").forEach(btn => {
+  btn.addEventListener("click", () => startRun(btn.dataset.mode));
+});
+deviceToggleBtn.addEventListener("click", () => {
+  isMobile = !isMobile;
+  applyDeviceMode();
+});
+document.getElementById("restartBtn").addEventListener("click", () => startRun(mode));
+document.getElementById("retryBtn").addEventListener("click", () => startRun(mode));
+document.getElementById("tLeft").addEventListener("click", () => tryMove(-1, 0));
+document.getElementById("tRight").addEventListener("click", () => tryMove(1, 0));
+document.getElementById("tRotate").addEventListener("click", tryRotate);
+document.getElementById("tDown").addEventListener("click", () => {
+  if (over || !current) return;
+  if (phaseActive) stepPhaseDown();
+  else if (!tryMove(0, 1)) lockPieceAt(current.x, current.y);
+});
+document.getElementById("tDrop").addEventListener("click", hardDrop);
+document.getElementById("tSwap").addEventListener("click", () => triggerItem("swap"));
+
+function loop(now) {
+  const dt = Math.min(100, now - lastFrame);
+  lastFrame = now;
+  if (!over) {
+    timerEl.textContent = formatTime(now - runStart);
+    if (!antiGravActive) {
+      let interval = MODES[mode].baseDropMs;
+      if (phaseActive) interval *= 0.34;
+      if (now < slowUntil) interval *= 2.5;
+      dropAcc += dt;
+      if (dropAcc >= interval) {
+        dropAcc -= interval;
+        if (phaseActive) stepPhaseDown();
+        else if (!tryMove(0, 1)) lockPieceAt(current.x, current.y);
+      }
+    }
+    if (slowUntil > 0 && now >= slowUntil) {
+      slowUntil = 0;
+      renderShop();
+    } else if (slowUntil > now) {
+      renderShop();
+    }
+  }
+  draw(now);
+  requestAnimationFrame(loop);
+}
+
+applyDeviceMode();
+startRun("Easy");
+lastFrame = performance.now();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
