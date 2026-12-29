@@ -399,6 +399,12 @@
   .mini-cell.filled { background:var(--cell-color,#38bdf8); box-shadow:inset 0 1px rgba(255,255,255,.22); }
   .arena-note { color:#93c5fd; font-size:11px; margin-top:8px; }
 
+  .attack-panel{width:100%;max-width:780px;margin-top:12px;padding:10px;background:#071326;border:1px solid #24518c;border-radius:10px;}
+  .attack-title{font-size:11px;font-weight:900;letter-spacing:.1em;color:#7dd3fc;margin-bottom:8px;}
+  .attack-actions{display:flex;flex-wrap:wrap;gap:7px;}
+  .attack-actions button{flex:1 1 135px;background:#102746;border:1px solid #28609b;color:#dbeafe;border-radius:7px;padding:8px;font-size:10px;font-weight:900;cursor:pointer;}
+  .attack-actions button:disabled{opacity:.4;cursor:not-allowed;}
+  #attackStatus{font-size:10px;color:#93c5fd;margin-top:8px;min-height:14px;}
 </style>
 </head>
 <body>
@@ -455,6 +461,15 @@
     <div class="arena-head"><strong id="arenaTitle">LIVE MATCH</strong><span id="arenaStatus" class="arena-note">Connecting match boards…</span></div>
     <div class="arena-boards" id="arenaBoards"></div>
     <div class="arena-note">Opponent boards update as pieces lock. Your active board is the main board below.</div>
+    <div class="attack-panel" id="attackPanel" hidden>
+      <div class="attack-title">ATTACK SHOP · 1V1</div>
+      <div class="attack-actions">
+        <button type="button" data-attack="overdrive">OVERDRIVE · 150 PTS</button>
+        <button type="button" data-attack="roulette">PIECE ROULETTE · 200 PTS</button>
+        <button type="button" data-attack="shuffle">NEXT SHUFFLE · 175 PTS</button>
+      </div>
+      <div id="attackStatus" aria-live="polite">Choose an attack.</div>
+    </div>
   </section>
   <section class="match-results" id="matchResults" aria-live="polite">
     <h2 id="matchResultsTitle">MATCH COMPLETE</h2>
@@ -567,7 +582,7 @@ import {
   signOut, onAuthStateChanged, deleteUser, GoogleAuthProvider, signInWithPopup
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, serverTimestamp, collection, query, where, getDocs, runTransaction, onSnapshot, updateDoc, arrayUnion, arrayRemove
+  getFirestore, doc, getDoc, setDoc, addDoc, serverTimestamp, collection, query, where, getDocs, runTransaction, onSnapshot, updateDoc, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -599,6 +614,10 @@ let startedMatchId = null;
 let latestBoards = {};
 let countdownStartedFor = null;
 let boardPublishTimer = null;
+let stopAttacksListener = null;
+let processedAttackIds = new Set();
+let attackCooldownUntil = 0;
+const ATTACK_COSTS = { overdrive: 150, roulette: 200, shuffle: 175 };
 
 function lobbyMessage(message, isError = false) {
   const el = document.getElementById("lobbyStatus");
@@ -659,6 +678,8 @@ function showMatch(match) {
 function watchMatch(matchId) {
   if (stopMatchListener) stopMatchListener();
   if (stopBoardsListener) stopBoardsListener();
+  if (stopAttacksListener) { stopAttacksListener(); stopAttacksListener = null; }
+  processedAttackIds = new Set();
   activeMatchId = matchId;
   countdownStartedFor = null;
   startedMatchId = null;
@@ -680,6 +701,26 @@ function launchMultiplayerMatch(match) {
   document.getElementById("arenaTitle").textContent = match.mode.toUpperCase() + " · " + match.format.toUpperCase();
   document.getElementById("arenaStatus").textContent = "Match live · " + match.players.length + " players";
   if (typeof window.startMultiplayerRun === "function") window.startMultiplayerRun(match.mode);
+  processedAttackIds = new Set();
+  const attackPanel = document.getElementById("attackPanel");
+  attackPanel.hidden = match.players.length !== 2;
+  document.getElementById("attackStatus").textContent = match.players.length === 2
+    ? "Spend match points to disrupt your opponent. 5-second cooldown."
+    : "Attacks are currently available in 1v1 matches only.";
+  if (stopAttacksListener) stopAttacksListener();
+  stopAttacksListener = onSnapshot(collection(db, "matches", activeMatchId, "attacks"), snap => {
+    snap.docChanges().forEach(change => {
+      if (change.type !== "added" || processedAttackIds.has(change.doc.id)) return;
+      processedAttackIds.add(change.doc.id);
+      const attack = change.doc.data();
+      if (attack.targetUid === auth.currentUser?.uid && typeof window.applyBlitzAttack === "function") {
+        window.applyBlitzAttack(attack.type, attack.fromName || "Opponent");
+      }
+    });
+  }, error => { document.getElementById("attackStatus").textContent = "Attack sync error: " + error.message; });
+  attackPanel.querySelectorAll("[data-attack]").forEach(button => {
+    button.disabled = match.players.length !== 2;
+  });
   publishMyBoard("playing");
   if (boardPublishTimer) clearInterval(boardPublishTimer);
   // Publish the live falling piece as well as the locked board.
@@ -804,6 +845,45 @@ async function publishMyBoard(status = "playing") {
   }
 }
 
+document.querySelectorAll("[data-attack]").forEach(button => {
+  button.addEventListener("click", async () => {
+    const type = button.dataset.attack;
+    const cost = ATTACK_COSTS[type];
+    const status = document.getElementById("attackStatus");
+    if (!activeMatchId || !activeMatch || activeMatch.players.length !== 2 || !auth.currentUser) return;
+    if (Date.now() < attackCooldownUntil) {
+      status.textContent = "Cooldown: " + Math.ceil((attackCooldownUntil-Date.now())/1000) + "s.";
+      return;
+    }
+    const snapshot = typeof window.getBlitzSnapshot === "function" ? window.getBlitzSnapshot() : null;
+    if (!snapshot || snapshot.score < cost) {
+      status.textContent = "Not enough points. You need " + cost + ".";
+      return;
+    }
+    const targetUid = activeMatch.players.find(uid => uid !== auth.currentUser.uid);
+    if (!targetUid) return;
+    button.disabled = true;
+    try {
+      await addDoc(collection(db, "matches", activeMatchId, "attacks"), {
+        fromUid: auth.currentUser.uid,
+        fromName: auth.currentUser.displayName || auth.currentUser.email?.split("@")[0] || "PLAYER",
+        targetUid,
+        type,
+        sentAt: Date.now(),
+        createdAt: serverTimestamp()
+      });
+      if (typeof window.spendBlitzScore === "function") window.spendBlitzScore(cost);
+      attackCooldownUntil = Date.now() + 5000;
+      status.textContent = type.toUpperCase() + " SENT · " + cost + " POINTS SPENT.";
+      publishMyBoard("playing");
+    } catch (error) {
+      status.textContent = "Attack failed: " + error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+});
+
 document.getElementById("returnMultiplayerBtn").addEventListener("click", () => {
   document.getElementById("matchResults").classList.remove("show");
   document.getElementById("multiplayerArena").classList.remove("show");
@@ -816,6 +896,7 @@ document.getElementById("returnMultiplayerBtn").addEventListener("click", () => 
   latestBoards = {};
   if (stopMatchListener) { stopMatchListener(); stopMatchListener = null; }
   if (stopBoardsListener) { stopBoardsListener(); stopBoardsListener = null; }
+  if (stopAttacksListener) { stopAttacksListener(); stopAttacksListener = null; }
   if (boardPublishTimer) { clearInterval(boardPublishTimer); boardPublishTimer = null; }
 });
 document.getElementById("createMatchBtn").addEventListener("click", async () => {
@@ -1193,6 +1274,7 @@ let dropAcc = 0;
 let lastFrame = 0;
 let over = false;
 let slowUntil = 0;
+let attackOverdriveUntil = 0;
 let eyeHint = null;
 let phaseActive = false;
 let antiGravActive = false;
@@ -1479,6 +1561,43 @@ function analyzeCurrent() {
   return { bestMove, bestVal, worstVal, nextTwo };
 }
 
+window.spendBlitzScore = function(amount) {
+  score = Math.max(0, score - amount);
+  renderShop();
+};
+window.applyBlitzAttack = function(type, attackerName) {
+  if (over || !gameStarted) return;
+  let message = "";
+  if (type === "overdrive") {
+    attackOverdriveUntil = performance.now() + 3000;
+    message = attackerName + " triggered OVERDRIVE! Your pieces fall faster for 3 seconds.";
+  } else if (type === "roulette") {
+    if (!current || antiGravActive) return;
+    const safeTypes = BASE_TYPES.filter(pieceType => {
+      const candidate = makePiece(pieceType);
+      return !collides(board, candidate.mat, candidate.x, candidate.y);
+    });
+    if (!safeTypes.length) return;
+    const selected = safeTypes[Math.floor(Math.random() * safeTypes.length)];
+    current = makePiece(selected);
+    message = attackerName + " used PIECE ROULETTE! Your active piece changed.";
+  } else if (type === "shuffle") {
+    ensureQueue();
+    for (let i = queue.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [queue[i], queue[j]] = [queue[j], queue[i]];
+    }
+    drawNext();
+    message = attackerName + " scrambled your upcoming pieces!";
+  }
+  if (message) {
+    const status = document.getElementById("attackStatus");
+    status.textContent = "INCOMING ATTACK: " + message;
+    status.style.color = "#fca5a5";
+    setTimeout(() => { status.style.color = "#93c5fd"; }, 2600);
+  }
+};
+
 function spawnNext() {
   ensureQueue();
   const type = queue.shift();
@@ -1739,6 +1858,7 @@ function startRun(newMode) {
   dropAcc = 0;
   over = false;
   slowUntil = 0;
+  attackOverdriveUntil = 0;
   eyeHint = null;
   usedItems = {};
   hardSlotIndex = 0;
@@ -1995,6 +2115,7 @@ function loop(now) {
       let interval = MODES[mode].baseDropMs;
       if (phaseActive) interval *= 0.34;
       if (now < slowUntil) interval *= 2.5;
+      if (now < attackOverdriveUntil) interval *= 0.45;
       dropAcc += dt;
       if (dropAcc >= interval) {
         dropAcc -= interval;
