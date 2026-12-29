@@ -374,6 +374,18 @@
 
 
   .multiplayer-arena { display:none; width:100%; max-width:780px; background:#081120; border:1px solid #24518d; border-radius:12px; padding:12px; }
+  .match-results { display:none; width:100%; max-width:780px; margin:12px auto; padding:20px; background:linear-gradient(155deg,#0b1930,#050b16); border:1px solid #2563a6; border-radius:16px; text-align:center; }
+  .match-results.show { display:block; }
+  .match-results h2 { color:#67e8f9; letter-spacing:.12em; margin:4px 0 8px; }
+  .match-results-sub { color:#9db6d9; font-size:12px; margin-bottom:16px; }
+  .result-players { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; margin:14px 0 18px; text-align:left; }
+  .result-player { padding:12px; background:#081120; border:1px solid #24436b; border-radius:10px; }
+  .result-player.winner { border-color:#22c55e; box-shadow:0 0 18px rgba(34,197,94,.12); }
+  .result-player h3 { margin:0 0 8px; color:#e2e8f0; font-size:13px; overflow-wrap:anywhere; }
+  .result-player.winner h3 { color:#86efac; }
+  .result-stats { display:grid; grid-template-columns:1fr 1fr; gap:6px; color:#9db6d9; font-size:11px; }
+  .result-stats strong { display:block; color:#f8fafc; font-size:17px; margin-top:2px; }
+  .result-return { min-width:190px; margin-top:8px; }
   .multiplayer-arena.show { display:block; }
   .arena-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
   .arena-head strong { color:#67e8f9; letter-spacing:.1em; }
@@ -443,6 +455,12 @@
     <div class="arena-head"><strong id="arenaTitle">LIVE MATCH</strong><span id="arenaStatus" class="arena-note">Connecting match boards…</span></div>
     <div class="arena-boards" id="arenaBoards"></div>
     <div class="arena-note">Opponent boards update as pieces lock. Your active board is the main board below.</div>
+  </section>
+  <section class="match-results" id="matchResults" aria-live="polite">
+    <h2 id="matchResultsTitle">MATCH COMPLETE</h2>
+    <div class="match-results-sub" id="matchResultsSubtitle">Final standings</div>
+    <div class="result-players" id="matchResultsPlayers"></div>
+    <button class="pill active result-return" id="returnMultiplayerBtn" type="button">RETURN TO MULTIPLAYER MENU</button>
   </section>
 
   <div class="topbar">
@@ -676,10 +694,55 @@ function launchMultiplayerMatch(match) {
     const alive = states.filter(state => state === "playing").length;
     if (states.length === match.players.length) {
       document.getElementById("arenaStatus").textContent = alive === 1 ? "FINAL PLAYER REMAINING" : alive + " PLAYERS ACTIVE";
+      if (alive <= 1 && states.some(state => state === "out")) {
+        showMultiplayerResults(match.players);
+      }
     }
   }, error => {
     document.getElementById("arenaStatus").textContent = "Board sync error: " + error.message;
   });
+}
+function showMultiplayerResults(playerIds) {
+  const results = document.getElementById("matchResults");
+  if (results.classList.contains("show")) return;
+  if (boardPublishTimer) { clearInterval(boardPublishTimer); boardPublishTimer = null; }
+  if (typeof window.finishMultiplayerRun === "function") window.finishMultiplayerRun();
+  const standings = playerIds.map(uid => {
+    const data = latestBoards[uid] || {};
+    return {
+      uid,
+      name: data.name || (uid === auth.currentUser?.uid ? "YOU" : "PLAYER"),
+      score: Number(data.score || 0),
+      lines: Number(data.lines || 0),
+      duration: data.duration || "—",
+      status: data.status || "unknown"
+    };
+  }).sort((a,b) => (a.status === "out") - (b.status === "out") || b.score-a.score);
+  const winner = standings.filter(p => p.status !== "out");
+  document.getElementById("matchResultsTitle").textContent = winner.length === 1 ? (winner[0].uid === auth.currentUser?.uid ? "YOU WIN!" : winner[0].name + " WINS!") : "MATCH COMPLETE";
+  document.getElementById("matchResultsSubtitle").textContent = winner.length === 1 ? "Final player standing · " + standings.length + " players" : "Final match statistics";
+  const root = document.getElementById("matchResultsPlayers");
+  root.replaceChildren();
+  standings.forEach((p,index) => {
+    const card = document.createElement("article");
+    card.className = "result-player" + (p.status !== "out" && winner.length === 1 ? " winner" : "");
+    const heading = document.createElement("h3");
+    heading.textContent = (p.status !== "out" && winner.length === 1 ? "1ST · " : (index+1) + (index===0?"ST":index===1?"ND":index===2?"RD":"TH") + " · ") + p.name + (p.uid === auth.currentUser?.uid ? " (YOU)" : "");
+    const stats = document.createElement("div");
+    stats.className = "result-stats";
+    [["SCORE",p.score],["LINES",p.lines],["TIME",p.duration],["RESULT",p.status === "out" ? "OUT" : p.status === "playing" ? "WINNER" : "—"]].forEach(([label,value]) => {
+      const item = document.createElement("div");
+      item.textContent = label;
+      const strong = document.createElement("strong");
+      strong.textContent = String(value);
+      item.appendChild(strong);
+      stats.appendChild(item);
+    });
+    card.append(heading,stats);
+    root.appendChild(card);
+  });
+  document.getElementById("multiplayerArena").classList.remove("show");
+  results.classList.add("show");
 }
 function renderArenaBoards(playerIds) {
   const root = document.getElementById("arenaBoards");
@@ -733,6 +796,7 @@ async function publishMyBoard(status = "playing") {
       score: snap.score,
       lines: snap.lines,
       status,
+      duration: document.getElementById("timer")?.textContent || "00:00.00",
       updatedAt: serverTimestamp()
     }, { merge: true });
   } catch (error) {
@@ -740,6 +804,20 @@ async function publishMyBoard(status = "playing") {
   }
 }
 
+document.getElementById("returnMultiplayerBtn").addEventListener("click", () => {
+  document.getElementById("matchResults").classList.remove("show");
+  document.getElementById("multiplayerArena").classList.remove("show");
+  document.body.classList.add("menu-screen", "multiplayer-open");
+  document.getElementById("lobbyRoom").hidden = true;
+  document.getElementById("lobbyStatus").textContent = "Back in the multiplayer menu. Create or join another match.";
+  activeMatchId = null;
+  activeMatch = null;
+  startedMatchId = null;
+  latestBoards = {};
+  if (stopMatchListener) { stopMatchListener(); stopMatchListener = null; }
+  if (stopBoardsListener) { stopBoardsListener(); stopBoardsListener = null; }
+  if (boardPublishTimer) { clearInterval(boardPublishTimer); boardPublishTimer = null; }
+});
 document.getElementById("createMatchBtn").addEventListener("click", async () => {
   if (!auth?.currentUser || !db) return lobbyMessage("Please sign in first: open Profile & Settings.", true);
   const btn = document.getElementById("createMatchBtn");
@@ -1008,6 +1086,10 @@ let gameStarted = true;
 let awaitingStart = false;
 let countdownEndsAt = 0;
 
+window.finishMultiplayerRun = function() {
+  over = true;
+  current = null;
+};
 window.startMultiplayerRun = function(selectedMode) {
   startRun(selectedMode);
   gameStarted = true;
