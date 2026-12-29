@@ -414,6 +414,99 @@
   .attack-actions button{flex:1 1 135px;background:#102746;border:1px solid #28609b;color:#dbeafe;border-radius:7px;padding:8px;font-size:10px;font-weight:900;cursor:pointer;}
   .attack-actions button:disabled{opacity:.4;cursor:not-allowed;}
   #attackStatus{font-size:10px;color:#93c5fd;margin-top:8px;min-height:14px;}
+
+/* OEG visual pass — industrial arcade cabinet, not a template dashboard */
+:root {
+  --oeg-bg:#111312; --oeg-panel:#1b1e1b; --oeg-panel2:#222722;
+  --oeg-line:#41483f; --oeg-text:#eee9dc; --oeg-muted:#a5aa9d;
+  --oeg-accent:#ff7043; --oeg-accent2:#c5e36a;
+}
+html,body { background:var(--oeg-bg)!important; color:var(--oeg-text)!important; }
+body {
+  background-color:var(--oeg-bg)!important;
+  background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.012) 0 1px,transparent 1px 3px)!important;
+  font-family:"Arial", "Helvetica Neue", sans-serif;
+  letter-spacing:.01em;
+}
+body.phase-active { background:var(--oeg-bg)!important; }
+.topbar,.card,.account-panel,.menu-profile-panel,.multiplayer-arena {
+  background:var(--oeg-panel)!important; border:1px solid var(--oeg-line)!important;
+  border-radius:4px!important; box-shadow:none!important;
+}
+.brand h1,.menu-logo h2,.account-title,.lobby-heading h2,.arena-head strong,
+.match-results h2 { color:var(--oeg-accent)!important; text-shadow:none!important; }
+.brand h1 { letter-spacing:.08em; }
+.timer,.pill,.label,.account-status,.keybinds,.menu-footer,.menu-status,
+.lobby-heading p,.lobby-setup label,.item-sub,.status-line,.arena-note,
+.match-results-sub,.rematch-vote p { color:var(--oeg-muted)!important; }
+.pill,.item-btn,.touch-btn,.menu-btn,.rematch-actions button,
+.attack-actions button,.account-input,.lobby-room,.player-slot,
+.result-player,.rematch-vote {
+  border-radius:3px!important; box-shadow:none!important;
+}
+.pill {
+  background:#292e28!important; border:1px solid #555d50!important;
+  color:var(--oeg-text)!important; text-transform:uppercase;
+}
+.pill.active,.touch-btn.wide { background:var(--oeg-accent)!important; border-color:var(--oeg-accent)!important; color:#171714!important; }
+.main-menu,.multiplayer-panel {
+  background:var(--oeg-panel)!important; border:1px solid var(--oeg-line)!important;
+  border-top:4px solid var(--oeg-accent)!important; border-radius:4px!important;
+  box-shadow:none!important;
+}
+.main-menu { justify-content:flex-start; padding:clamp(22px,5vw,42px)!important; }
+.menu-logo { text-align:left!important; border-bottom:1px solid var(--oeg-line); padding-bottom:18px; margin-bottom:4px!important; }
+.menu-logo h2 { font-size:clamp(38px,8vw,62px)!important; letter-spacing:.04em!important; font-weight:1000!important; }
+.menu-logo p { color:var(--oeg-muted)!important; letter-spacing:.16em!important; }
+.menu-actions { gap:8px!important; }
+.menu-btn {
+  min-height:88px; background:#252a24!important; border:1px solid #454d42!important;
+  border-left:3px solid #697263!important; border-radius:3px!important;
+  transition:background .12s,border-color .12s!important;
+}
+.menu-btn:hover:not(:disabled) { transform:none!important; background:#30372e!important; border-color:var(--oeg-accent)!important; }
+.menu-btn.primary { background:#33251f!important; border-color:#8d4b34!important; border-left:3px solid var(--oeg-accent)!important; }
+.menu-btn.primary:hover:not(:disabled) { background:#422b22!important; }
+.menu-btn strong { color:var(--oeg-text)!important; letter-spacing:.1em!important; }
+.menu-btn span { color:var(--oeg-muted)!important; }
+.lobby-heading { text-align:left!important; border-bottom:1px solid var(--oeg-line); padding-bottom:12px; }
+.lobby-heading h2 { letter-spacing:.05em!important; }
+.lobby-room,.rematch-vote { background:#151815!important; border:1px solid var(--oeg-line)!important; }
+.room-code-display strong { color:var(--oeg-accent2)!important; }
+.player-slot { background:#20251f; border:1px solid var(--oeg-line)!important; }
+.player-slot.ready { border-color:var(--oeg-accent2)!important; color:var(--oeg-accent2)!important; }
+.account-input { background:#121512!important; color:var(--oeg-text)!important; border:1px solid #555d50!important; }
+.account-input:focus { outline:2px solid var(--oeg-accent); outline-offset:1px; }
+.score-val { color:var(--oeg-text)!important; font-variant-numeric:tabular-nums; }
+.last-rating,.item-cost { color:var(--oeg-accent2)!important; }
+.item-btn,.attack-actions button { background:#252a24!important; border:1px solid #454d42!important; color:var(--oeg-text)!important; }
+.item-btn:hover:not(:disabled),.attack-actions button:hover:not(:disabled) { background:#30372e!important; border-color:var(--oeg-accent)!important; }
+.touch-btn { background:#252a24!important; border:1px solid #555d50!important; color:var(--oeg-text)!important; }
+.touch-btn:active { background:var(--oeg-accent)!important; color:#171714!important; }
+.board-shell { background:#171a17!important; border:3px solid #555d50!important; border-radius:3px!important; box-shadow:none!important; }
+.board-shell.phase-glow,.board-shell.antigrav-glow { border-color:var(--oeg-accent)!important; box-shadow:none!important; }
+canvas#board { border-radius:0!important; }
+.next-row canvas { background:#151815!important; border:1px solid var(--oeg-line)!important; border-radius:2px!important; }
+.overlay,.start-overlay { border-radius:0!important; }
+.start-overlay strong { color:var(--oeg-accent)!important; text-shadow:none!important; }
+.start-overlay span { color:var(--oeg-muted)!important; }
+.match-results { background:var(--oeg-panel)!important; border:1px solid var(--oeg-line)!important; border-radius:4px!important; }
+.result-player { background:#20251f!important; border:1px solid var(--oeg-line)!important; }
+.result-player.winner { border-color:var(--oeg-accent2)!important; box-shadow:none!important; }
+.result-player.winner h3 { color:var(--oeg-accent2)!important; }
+.rematch-actions button { background:#292e28!important; border:1px solid #555d50!important; color:var(--oeg-text)!important; }
+.rematch-actions button.yes { background:#303b20!important; border-color:var(--oeg-accent2)!important; }
+.rematch-actions button.no { background:#3b2621!important; border-color:var(--oeg-accent)!important; }
+.attack-panel { background:var(--oeg-panel)!important; border:1px solid var(--oeg-line)!important; border-radius:3px!important; }
+.attack-title { color:var(--oeg-accent)!important; }
+.arena-player { background:#171a17!important; border:1px solid var(--oeg-line)!important; border-radius:3px!important; }
+.arena-player.me { border-color:var(--oeg-accent)!important; }
+.arena-player-head span:last-child { color:var(--oeg-accent2)!important; }
+@media(max-width:480px) {
+  .main-menu { padding:20px 14px!important; }
+  .menu-logo { text-align:left!important; }
+}
+
 </style>
 </head>
 <body>
