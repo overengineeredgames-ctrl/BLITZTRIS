@@ -17,8 +17,9 @@ The original game source is being integrated into `www/index.html`. Preserve Eas
 2. Enable Authentication providers: Email/Password and Google.
 3. Create the Firestore database.
 4. Register a Web app and an Android app using `com.blitztris.game`.
-5. Put the Web app's Firebase configuration into the app's local web config.
-6. Download the Android `google-services.json` and store its base64 contents as the GitHub Actions secret `GOOGLE_SERVICES_JSON_BASE64`.
+5. Copy the Firebase Web app config into `www/firebase-config.js` (replace every `PASTE_...` value).
+6. Enable Email/Password in Firebase Authentication. Username accounts use a private internal Firebase email alias so players can log in with their username; no real email address is exposed in the public username index.
+7. Download the Android `google-services.json` and store its base64 contents as the GitHub Actions secret `GOOGLE_SERVICES_JSON_BASE64`.
 
 Deploy Firestore rules with:
 
@@ -26,7 +27,7 @@ Deploy Firestore rules with:
 firebase deploy --only firestore:rules
 ```
 
-The rules permit public leaderboard reads and authenticated score creation for the signed-in user's own username. Score records are immutable. Username claims are immutable.
+The rules permit public username-claim and leaderboard reads, but the username index stores only a Firebase UID (not an email address). Authenticated score creation is limited to the signed-in user's own username. Score records and username claims are immutable. The current account flow creates username/password accounts; email-address sign-in works for Firebase email accounts provisioned with a real email address. Password recovery for username-only accounts needs a recovery-email feature before public launch.
 
 ## Android build
 
