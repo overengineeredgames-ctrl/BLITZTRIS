@@ -442,6 +442,7 @@
     </div>
     <div class="lobby-actions">
       <button class="menu-btn primary" id="createMatchBtn" type="button"><strong>CREATE MATCH</strong><span>Host a new multiplayer room.</span></button>
+      <button class="menu-btn" id="dummyMatchBtn" type="button"><strong>DUMMY TEST MATCH</strong><span>Play a local match against bot opponents. No second account needed.</span></button>
       <div class="join-row"><input class="account-input" id="roomCodeInput" maxlength="6" placeholder="ROOM CODE" autocomplete="off"><button class="pill" id="joinMatchBtn" type="button">JOIN MATCH</button></div>
     </div>
     <div class="lobby-room" id="lobbyRoom" hidden>
@@ -462,7 +463,9 @@
     <div class="arena-boards" id="arenaBoards"></div>
     <div class="arena-note">Opponent boards update as pieces lock. Your active board is the main board below.</div>
     <div class="attack-panel" id="attackPanel" hidden>
-      <div class="attack-title">ATTACK SHOP · 1V1</div>
+      <div class="attack-title">ATTACK SHOP</div>
+      <label for="attackTarget" style="display:block;color:#93c5fd;font-size:10px;font-weight:800;margin:0 0 6px;">TARGET PLAYER</label>
+      <select id="attackTarget" class="account-input" style="width:100%;max-width:320px;margin-bottom:8px;"></select>
       <div class="attack-actions">
         <button type="button" data-attack="overdrive">OVERDRIVE · 150 PTS</button>
         <button type="button" data-attack="roulette">PIECE ROULETTE · 200 PTS</button>
@@ -617,6 +620,12 @@ let boardPublishTimer = null;
 let stopAttacksListener = null;
 let processedAttackIds = new Set();
 let attackCooldownUntil = 0;
+let isDummyMatch = false;
+let dummyBots = [];
+let dummyBotTimer = null;
+let dummyElapsed = 0;
+let dummyPlayerId = "local-player";
+let dummyMatchPlayers = [];
 const ATTACK_COSTS = { overdrive: 150, roulette: 200, shuffle: 175 };
 
 function lobbyMessage(message, isError = false) {
@@ -698,15 +707,17 @@ function launchMultiplayerMatch(match) {
   startedMatchId = activeMatchId;
   document.body.classList.remove("menu-screen", "multiplayer-open", "profile-open");
   document.getElementById("multiplayerArena").classList.add("show");
-  document.getElementById("arenaTitle").textContent = match.mode.toUpperCase() + " · " + match.format.toUpperCase();
+  document.getElementById("arenaTitle").textContent = (isDummyMatch ? "DUMMY TEST · " : "") + match.mode.toUpperCase() + " · " + match.format.toUpperCase();
   document.getElementById("arenaStatus").textContent = "Match live · " + match.players.length + " players";
   if (typeof window.startMultiplayerRun === "function") window.startMultiplayerRun(match.mode);
   processedAttackIds = new Set();
   const attackPanel = document.getElementById("attackPanel");
-  attackPanel.hidden = match.players.length !== 2;
-  document.getElementById("attackStatus").textContent = match.players.length === 2
-    ? "Spend match points to disrupt your opponent. 5-second cooldown."
-    : "Attacks are currently available in 1v1 matches only.";
+  attackPanel.hidden = false;
+  document.getElementById("attackStatus").textContent = "Choose a target and spend match points. 5-second cooldown.";
+  populateAttackTargets(match.players);
+  if (isDummyMatch) {
+    startDummyBots();
+  } else {
   if (stopAttacksListener) stopAttacksListener();
   stopAttacksListener = onSnapshot(collection(db, "matches", activeMatchId, "attacks"), snap => {
     snap.docChanges().forEach(change => {
@@ -718,14 +729,18 @@ function launchMultiplayerMatch(match) {
       }
     });
   }, error => { document.getElementById("attackStatus").textContent = "Attack sync error: " + error.message; });
+  }
   attackPanel.querySelectorAll("[data-attack]").forEach(button => {
-    button.disabled = match.players.length !== 2;
+    button.disabled = false;
   });
   publishMyBoard("playing");
   if (boardPublishTimer) clearInterval(boardPublishTimer);
   // Publish the live falling piece as well as the locked board.
   // A 2-second cadence keeps Firestore traffic reasonable for this prototype.
   boardPublishTimer = setInterval(() => publishMyBoard("playing"), 2000);
+  if (isDummyMatch) {
+    renderArenaBoards(match.players);
+  } else {
   if (stopBoardsListener) stopBoardsListener();
   stopBoardsListener = onSnapshot(collection(db, "matches", activeMatchId, "boards"), snap => {
     latestBoards = {};
@@ -742,6 +757,7 @@ function launchMultiplayerMatch(match) {
   }, error => {
     document.getElementById("arenaStatus").textContent = "Board sync error: " + error.message;
   });
+  }
 }
 function showMultiplayerResults(playerIds) {
   const results = document.getElementById("matchResults");
@@ -785,11 +801,33 @@ function showMultiplayerResults(playerIds) {
   document.getElementById("multiplayerArena").classList.remove("show");
   results.classList.add("show");
 }
+function populateAttackTargets(playerIds) {
+  const select = document.getElementById("attackTarget");
+  select.replaceChildren();
+  const me = isDummyMatch ? dummyPlayerId : auth.currentUser?.uid;
+  const myIndex = playerIds.indexOf(me);
+  const myTeam = activeMatch?.format === "4v4" ? (myIndex < 4 ? 0 : 1) : null;
+  playerIds.forEach((uid,index) => {
+    if (uid === me) return;
+    if (activeMatch?.format === "4v4" && (index < 4 ? 0 : 1) === myTeam) return;
+    const option = document.createElement("option");
+    option.value = uid;
+    option.textContent = latestBoards[uid]?.name || (uid.startsWith("bot-") ? "BOT " + (index) : "PLAYER " + (index + 1));
+    select.appendChild(option);
+  });
+  if (!select.options.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "NO VALID TARGETS";
+    select.appendChild(option);
+  }
+}
 function renderArenaBoards(playerIds) {
   const root = document.getElementById("arenaBoards");
   root.replaceChildren();
+  const myUid = isDummyMatch ? dummyPlayerId : auth.currentUser?.uid;
   for (const uid of playerIds) {
-    if (uid === auth.currentUser?.uid) continue;
+    if (uid === myUid) continue;
     const data = latestBoards[uid];
     const card = document.createElement("div");
     card.className = "arena-player";
@@ -826,9 +864,17 @@ function renderArenaBoards(playerIds) {
 }
 window.publishBlitzBoard = publishMyBoard;
 async function publishMyBoard(status = "playing") {
-  if (!activeMatchId || !auth?.currentUser || typeof window.getBlitzSnapshot !== "function") return;
+  if (!activeMatchId || (!isDummyMatch && !auth?.currentUser) || typeof window.getBlitzSnapshot !== "function") return;
   try {
     const snap = window.getBlitzSnapshot();
+    if (isDummyMatch) {
+      latestBoards[dummyPlayerId] = {
+        uid: dummyPlayerId, name: "YOU", board: snap.board.flat(), score: snap.score,
+        lines: snap.lines, status, duration: document.getElementById("timer")?.textContent || "00:00.00"
+      };
+      renderArenaBoards(dummyMatchPlayers);
+      return;
+    }
     await setDoc(doc(db, "matches", activeMatchId, "boards", auth.currentUser.uid), {
       uid: auth.currentUser.uid,
       name: auth.currentUser.displayName || auth.currentUser.email?.split("@")[0] || "PLAYER",
@@ -850,7 +896,7 @@ document.querySelectorAll("[data-attack]").forEach(button => {
     const type = button.dataset.attack;
     const cost = ATTACK_COSTS[type];
     const status = document.getElementById("attackStatus");
-    if (!activeMatchId || !activeMatch || activeMatch.players.length !== 2 || !auth.currentUser) return;
+    if (!activeMatchId || !activeMatch || (!isDummyMatch && !auth.currentUser)) return;
     if (Date.now() < attackCooldownUntil) {
       status.textContent = "Cooldown: " + Math.ceil((attackCooldownUntil-Date.now())/1000) + "s.";
       return;
@@ -860,10 +906,19 @@ document.querySelectorAll("[data-attack]").forEach(button => {
       status.textContent = "Not enough points. You need " + cost + ".";
       return;
     }
-    const targetUid = activeMatch.players.find(uid => uid !== auth.currentUser.uid);
-    if (!targetUid) return;
+    const targetUid = document.getElementById("attackTarget").value;
+    if (!targetUid) { status.textContent = "Choose a valid target."; return; }
     button.disabled = true;
     try {
+      if (isDummyMatch) {
+        const bot = dummyBots.find(item => item.uid === targetUid);
+        if (!bot || bot.status === "out") throw new Error("That bot is no longer active.");
+        if (typeof window.spendBlitzScore === "function") window.spendBlitzScore(cost);
+        applyDummyAttack(bot, type);
+        attackCooldownUntil = Date.now() + 5000;
+        status.textContent = type.toUpperCase() + " SENT TO " + bot.name + " · " + cost + " POINTS SPENT.";
+        return;
+      }
       await addDoc(collection(db, "matches", activeMatchId, "attacks"), {
         fromUid: auth.currentUser.uid,
         fromName: auth.currentUser.displayName || auth.currentUser.email?.split("@")[0] || "PLAYER",
@@ -885,6 +940,10 @@ document.querySelectorAll("[data-attack]").forEach(button => {
 });
 
 document.getElementById("returnMultiplayerBtn").addEventListener("click", () => {
+  stopDummyBots();
+  isDummyMatch = false;
+  dummyBots = [];
+  dummyMatchPlayers = [];
   document.getElementById("matchResults").classList.remove("show");
   document.getElementById("multiplayerArena").classList.remove("show");
   document.body.classList.add("menu-screen", "multiplayer-open");
@@ -899,6 +958,100 @@ document.getElementById("returnMultiplayerBtn").addEventListener("click", () => 
   if (stopAttacksListener) { stopAttacksListener(); stopAttacksListener = null; }
   if (boardPublishTimer) { clearInterval(boardPublishTimer); boardPublishTimer = null; }
 });
+function createDummyMatch() {
+  stopDummyBots();
+  isDummyMatch = true;
+  activeMatchId = "dummy-" + Date.now();
+  startedMatchId = null;
+  latestBoards = {};
+  processedAttackIds = new Set();
+  attackCooldownUntil = 0;
+  const format = document.getElementById("lobbyFormat").value;
+  const maxPlayers = format === "4v4" ? 8 : Number(format);
+  const mode = document.getElementById("lobbyMode").value;
+  dummyPlayerId = "local-player";
+  dummyBots = [];
+  for (let i = 1; i < maxPlayers; i++) {
+    const team = format === "4v4" ? (i < 4 ? 0 : 1) : null;
+    dummyBots.push({
+      uid: "bot-" + i, name: ["BYTE","GLITCH","PIXEL","NOVA","VECTOR","SPARK","ECHO"][i-1] || "BOT " + i,
+      team, board: Array.from({length:20},()=>Array(10).fill(null)),
+      score: 0, lines: 0, status: "playing", pieces: 0, nextAt: Date.now() + 900 + Math.random()*1500
+    });
+  }
+  dummyMatchPlayers = [dummyPlayerId, ...dummyBots.map(bot => bot.uid)];
+  activeMatch = {
+    code: "BOTMATCH", mode, format, maxPlayers, players: dummyMatchPlayers,
+    readyPlayers: dummyMatchPlayers, status: "in_progress", hostUid: dummyPlayerId,
+    dummy: true
+  };
+  document.getElementById("lobbyRoom").hidden = true;
+  document.getElementById("matchResults").classList.remove("show");
+  document.body.classList.remove("menu-screen", "multiplayer-open", "profile-open");
+  launchMultiplayerMatch(activeMatch);
+  lobbyMessage("Dummy match started. You're playing against " + dummyBots.length + " bots.");
+}
+function stopDummyBots() {
+  if (dummyBotTimer) { clearInterval(dummyBotTimer); dummyBotTimer = null; }
+}
+function applyDummyAttack(bot, type) {
+  if (!bot || bot.status === "out") return;
+  if (type === "overdrive") bot.nextAt = Math.max(Date.now(), bot.nextAt) - 850;
+  if (type === "roulette") bot.nextAt = Date.now() + 150;
+  if (type === "shuffle") bot.nextAt = Date.now() + 250 + Math.random()*500;
+  document.getElementById("attackStatus").textContent = "BOT HIT: " + bot.name + " received " + type.toUpperCase() + ".";
+}
+function botDropPiece(bot) {
+  if (bot.status !== "playing") return;
+  const colors = ["#38bdf8","#a78bfa","#34d399","#fbbf24","#fb7185","#60a5fa","#c084fc"];
+  const shape = [
+    [[1,1,1,1]], [[1,1],[1,1]], [[0,1,0],[1,1,1]],
+    [[1,0,0],[1,1,1]], [[0,0,1],[1,1,1]], [[1,1,0],[0,1,1]], [[0,1,1],[1,1,0]]
+  ][Math.floor(Math.random()*7)];
+  let x = Math.floor(Math.random()*(10-shape[0].length+1));
+  let y = 0;
+  const fits = (px,py) => shape.every((row,dy)=>row.every((v,dx)=>!v || (py+dy<20 && !bot.board[py+dy][px+dx])));
+  while (fits(x,y+1)) y++;
+  if (!fits(x,y)) { bot.status = "out"; return; }
+  shape.forEach((row,dy)=>row.forEach((v,dx)=>{ if(v) bot.board[y+dy][x+dx]=colors[Math.floor((dy+dx)%colors.length)]; }));
+  let cleared = 0;
+  for(let row=19;row>=0;row--) if(bot.board[row].every(Boolean)){bot.board.splice(row,1);bot.board.unshift(Array(10).fill(null));cleared++;row++;}
+  bot.lines += cleared;
+  bot.score += 20 + cleared*100 + Math.floor(Math.random()*35);
+  bot.pieces++;
+  if(bot.pieces > 10 && Math.random() < 0.12) bot.status = "out";
+}
+function startDummyBots() {
+  stopDummyBots();
+  dummyBots.forEach(bot => {
+    latestBoards[bot.uid] = {
+      uid:bot.uid,name:bot.name,board:bot.board.flat(),score:bot.score,
+      lines:bot.lines,status:bot.status,duration:"00:00.00"
+    };
+  });
+  dummyBotTimer = setInterval(() => {
+    const now = Date.now();
+    dummyBots.forEach(bot => {
+      if (bot.status === "playing" && now >= bot.nextAt) {
+        botDropPiece(bot);
+        bot.nextAt = now + 900 + Math.random()*1700;
+        latestBoards[bot.uid] = {
+          uid:bot.uid,name:bot.name,board:bot.board.flat(),score:bot.score,
+          lines:bot.lines,status:bot.status,duration:document.getElementById("timer")?.textContent || "00:00.00"
+        };
+      }
+    });
+    renderArenaBoards(dummyMatchPlayers);
+    const alive = dummyBots.filter(bot=>bot.status==="playing").length + (over ? 0 : 1);
+    document.getElementById("arenaStatus").textContent = alive + " PLAYERS ACTIVE · LOCAL BOT MATCH";
+    if (over || alive <= 1) {
+      latestBoards[dummyPlayerId] = latestBoards[dummyPlayerId] || {};
+      showMultiplayerResults(dummyMatchPlayers);
+    }
+  }, 500);
+}
+document.getElementById("dummyMatchBtn").addEventListener("click", createDummyMatch);
+
 document.getElementById("createMatchBtn").addEventListener("click", async () => {
   if (!auth?.currentUser || !db) return lobbyMessage("Please sign in first: open Profile & Settings.", true);
   const btn = document.getElementById("createMatchBtn");
