@@ -638,6 +638,7 @@ let boardPublishTimer = null;
 let stopAttacksListener = null;
 let stopRematchListener = null;
 let myRematchVote = null;
+let rematchTransitionStartedFor = null;
 let processedAttackIds = new Set();
 let attackCooldownUntil = 0;
 let isDummyMatch = false;
@@ -718,7 +719,12 @@ function watchMatch(matchId) {
       lobbyMessage("This room no longer exists.", true);
       return;
     }
-    showMatch(snap.data());
+    const matchData = snap.data();
+    if (matchData.nextMatchId && matchData.nextMatchId !== matchId) {
+      watchMatch(matchData.nextMatchId);
+      return;
+    }
+    showMatch(matchData);
   }, error => lobbyMessage("Room connection failed: " + error.message, true));
 }
 
@@ -873,14 +879,42 @@ function setupRematchVote(playerIds) {
       status.textContent = "Rematch declined. At least one player voted NO.";
       yesBtn.disabled = noBtn.disabled = true;
     } else if (yes === total) {
-      status.textContent = "REMATCH APPROVED! Everyone voted YES. The host can create the next room.";
+      status.textContent = "REMATCH APPROVED! Starting the next match…";
       yesBtn.disabled = noBtn.disabled = true;
+      if (auth.currentUser?.uid === activeMatch?.hostUid && rematchTransitionStartedFor !== activeMatchId) {
+        rematchTransitionStartedFor = activeMatchId;
+        startApprovedRematch(playerIds).catch(error => {
+          rematchTransitionStartedFor = null;
+          status.textContent = "Could not restart match: " + error.message;
+        });
+      }
     } else {
       status.textContent = myRematchVote === null ? "Your vote is still needed." : "Your vote is saved. Waiting for the other players…";
       yesBtn.disabled = noBtn.disabled = false;
     }
   }, error => { status.textContent = "Vote sync error: " + error.message; });
 }
+async function startApprovedRematch(playerIds) {
+  const oldMatchId = activeMatchId;
+  const oldMatch = activeMatch;
+  if (!oldMatchId || !oldMatch || isDummyMatch || auth.currentUser?.uid !== oldMatch.hostUid) return;
+  const nextRef = doc(collection(db, "matches"));
+  const nextCode = makeRoomCode();
+  await setDoc(nextRef, {
+    code: nextCode,
+    hostUid: oldMatch.hostUid,
+    mode: oldMatch.mode,
+    format: oldMatch.format,
+    maxPlayers: oldMatch.maxPlayers,
+    players: [...playerIds],
+    readyPlayers: [...playerIds],
+    status: "in_progress",
+    createdAt: serverTimestamp(),
+    rematchFrom: oldMatchId
+  });
+  await updateDoc(doc(db, "matches", oldMatchId), { nextMatchId: nextRef.id });
+}
+
 async function castRematchVote(vote) {
   const myUid = auth.currentUser?.uid;
   if (!myUid || !activeMatchId || isDummyMatch) return;
