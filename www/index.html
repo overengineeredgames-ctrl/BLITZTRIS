@@ -343,6 +343,25 @@
   .menu-btn.primary { background: linear-gradient(135deg,#075985,#1d4ed8); border-color: #38bdf8; }
   .menu-footer { text-align: center; color: #6485b5; font-size: 10px; letter-spacing: .08em; }
   .menu-status { min-height: 18px; color: #93c5fd; text-align: center; font-size: 12px; }
+  .multiplayer-panel { display:none; width:100%; max-width:780px; background:linear-gradient(155deg,rgba(10,31,62,.98),rgba(4,9,19,.98)); border:1px solid #1e427d; border-radius:20px; padding:20px; box-shadow:0 0 42px rgba(29,78,216,.16); }
+  .menu-screen.multiplayer-open .main-menu { display:none; }
+  .menu-screen.multiplayer-open .multiplayer-panel { display:block; }
+  .menu-screen.multiplayer-open .account-panel { display:none !important; }
+  .lobby-heading { text-align:center; margin:8px 0 20px; }
+  .lobby-heading h2 { color:#38bdf8; font-size:clamp(26px,6vw,40px); letter-spacing:.12em; }
+  .lobby-heading p { color:#8da9d0; font-size:11px; letter-spacing:.12em; }
+  .lobby-setup { display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; margin-bottom:16px; }
+  .lobby-setup label { color:#9db6d9; font-size:11px; font-weight:800; align-self:end; }
+  .lobby-setup select { width:100%; }
+  .lobby-actions { display:grid; gap:12px; }
+  .join-row { display:flex; gap:8px; }
+  .join-row input { flex:1; text-transform:uppercase; letter-spacing:.18em; }
+  .lobby-room { margin-top:18px; padding:16px; border:1px solid #24518d; border-radius:12px; background:#050d1c; text-align:center; }
+  .room-code-display { color:#8da9d0; font-size:11px; letter-spacing:.12em; }
+  .room-code-display strong { display:block; color:#67e8f9; font-size:30px; letter-spacing:.25em; margin:6px; }
+  .player-slots { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:14px 0; }
+  .player-slot { padding:12px 8px; border:1px solid #1e427d; border-radius:8px; color:#c5d8f5; font-size:12px; }
+  .player-slot.ready { border-color:#22c55e; color:#86efac; }
   .menu-profile-panel { display:none; width:100%; max-width:780px; background:#081120; border:1px solid #173463; border-radius:12px; padding:12px; }
   .menu-screen.profile-open .menu-profile-panel { display:block; }
   .menu-screen.profile-open .main-menu { display:none; }
@@ -377,6 +396,27 @@
     </div>
     <div class="menu-status" id="menuStatus" role="status" aria-live="polite"></div>
     <div class="menu-footer">GAMES BY PLAYERS. FOR PLAYERS.</div>
+  </section>
+  <section class="multiplayer-panel" id="multiplayerPanel" aria-label="Multiplayer lobby">
+    <button class="pill menu-home-btn" id="lobbyBackBtn" type="button">← MAIN MENU</button>
+    <div class="lobby-heading"><h2>MULTIPLAYER</h2><p>CREATE A MATCH OR JOIN YOUR CREW</p></div>
+    <div class="lobby-setup">
+      <label for="lobbyMode">GAME MODE</label>
+      <select class="account-input" id="lobbyMode"><option>Easy</option><option selected>Normal</option><option>Hard</option></select>
+      <label for="lobbyFormat">MATCH FORMAT</label>
+      <select class="account-input" id="lobbyFormat"><option value="2">1v1 · 2 PLAYERS</option><option value="4">FREE-FOR-ALL · 4 PLAYERS</option><option value="4v4">4v4 · 8 PLAYERS</option></select>
+    </div>
+    <div class="lobby-actions">
+      <button class="menu-btn primary" id="createMatchBtn" type="button"><strong>CREATE MATCH</strong><span>Host a new multiplayer room.</span></button>
+      <div class="join-row"><input class="account-input" id="roomCodeInput" maxlength="6" placeholder="ROOM CODE" autocomplete="off"><button class="pill" id="joinMatchBtn" type="button">JOIN MATCH</button></div>
+    </div>
+    <div class="lobby-room" id="lobbyRoom" hidden>
+      <div class="room-code-display">ROOM CODE <strong id="roomCodeDisplay">------</strong></div>
+      <p id="lobbyRoomStatus">Waiting for players…</p>
+      <div class="player-slots" id="playerSlots"></div>
+      <button class="pill" id="readyBtn" type="button">READY UP</button>
+    </div>
+    <div class="menu-status" id="lobbyStatus" role="status" aria-live="polite">Sign in to create or join a match.</div>
   </section>
   <section class="menu-profile-panel" id="menuProfilePanel">
     <button class="pill menu-home-btn" id="profileBackBtn" type="button">← MAIN MENU</button>
@@ -502,7 +542,24 @@ document.getElementById("menuSolo").addEventListener("click", () => {
   startOverlayEl.classList.add("show");
 });
 document.getElementById("menuMultiplayer").addEventListener("click", () => {
-  menuStatusEl.textContent = "Multiplayer is planned for a future update. The current solo game is unchanged.";
+  document.body.classList.remove("profile-open");
+  document.body.classList.add("multiplayer-open");
+  document.getElementById("lobbyStatus").textContent = auth?.currentUser ? "Ready to set up a room." : "Sign in from Profile & Settings before creating or joining a match.";
+});
+document.getElementById("lobbyBackBtn").addEventListener("click", () => {
+  document.body.classList.remove("multiplayer-open");
+});
+document.getElementById("createMatchBtn").addEventListener("click", () => {
+  const status = document.getElementById("lobbyStatus");
+  status.textContent = auth?.currentUser ? "Lobby interface is ready. Room creation is the next backend step." : "Please sign in first: open Profile & Settings.";
+});
+document.getElementById("joinMatchBtn").addEventListener("click", () => {
+  const code = document.getElementById("roomCodeInput").value.trim().toUpperCase();
+  const status = document.getElementById("lobbyStatus");
+  status.textContent = code.length === 6 ? "Room lookup will be connected in the next multiplayer backend step." : "Enter a 6-character room code.";
+});
+document.getElementById("readyBtn").addEventListener("click", () => {
+  document.getElementById("lobbyStatus").textContent = "Ready status will sync once room networking is connected.";
 });
 document.getElementById("menuLeaderboards").addEventListener("click", () => {
   menuStatusEl.textContent = "Leaderboards are planned for a future update.";
@@ -515,7 +572,7 @@ document.getElementById("profileBackBtn").addEventListener("click", () => {
 });
 document.getElementById("homeBtn").addEventListener("click", () => {
   document.body.classList.add("menu-screen");
-  document.body.classList.remove("profile-open");
+  document.body.classList.remove("profile-open", "multiplayer-open");
   menuStatusEl.textContent = "";
 });
 
