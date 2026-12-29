@@ -813,7 +813,7 @@ loginBtn.addEventListener("click", async () => {
   }
 });
 
-document.getElementById("dummyAccountBtn").addEventListener("click", () => {
+document.getElementById("dummyAccountBtn").addEventListener("click", async () => {
   if (busy || !auth || !db) return setStatus("Firebase is not ready yet.", true);
   const suffix = Math.random().toString(36).slice(2, 8);
   const username = "test_" + suffix;
@@ -824,9 +824,18 @@ document.getElementById("dummyAccountBtn").addEventListener("click", () => {
   passwordEl.value = password;
   passwordEl.type = "text";
   passwordEl.autocomplete = "off";
-  setStatus("Generated test login below. Creating dummy account…");
-  createBtn.click();
-  setStatus("Test account details are filled in above. Save the username and password if you want to log back in.");
+  setBusy(true);
+  try {
+    const credential = await createUserWithEmailAndPassword(auth, authEmailForUsername(username), password);
+    await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js").then(({ updateProfile }) =>
+      updateProfile(credential.user, { displayName: username })
+    );
+    setStatus("Dummy account created. Save the username and password shown above to sign in again.");
+  } catch (error) {
+    setStatus(friendlyError(error), true);
+  } finally {
+    setBusy(false);
+  }
 });
 createBtn.addEventListener("click", async () => {
   if (busy || !auth || !db) return;
