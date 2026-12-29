@@ -327,6 +327,7 @@
         <input class="account-input" id="accountIdentifier" type="text" maxlength="254" autocomplete="username" placeholder="Email or username">
         <input class="account-input" id="accountPassword" type="password" maxlength="128" autocomplete="current-password" placeholder="Password">
         <button class="pill active" id="loginBtn" type="button">LOG IN</button>
+        <button class="pill" id="googleLoginBtn" type="button">GOOGLE SIGN-IN</button>
         <button class="pill" id="createAccountBtn" type="button">CREATE ACCOUNT</button>
       </div>
       <div class="account-controls" id="signedInControls" hidden>
@@ -396,7 +397,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/fireba
 import {
   getAuth, setPersistence, browserLocalPersistence,
   createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  signOut, onAuthStateChanged, deleteUser
+  signOut, onAuthStateChanged, deleteUser, GoogleAuthProvider, signInWithPopup
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, serverTimestamp
@@ -412,6 +413,7 @@ const signedInEl = document.getElementById("signedInControls");
 const loginBtn = document.getElementById("loginBtn");
 const createBtn = document.getElementById("createAccountBtn");
 const logoutBtn = document.getElementById("logoutBtn");
+const googleLoginBtn = document.getElementById("googleLoginBtn");
 
 let auth = null;
 let db = null;
@@ -426,6 +428,7 @@ function setBusy(value) {
   loginBtn.disabled = value;
   createBtn.disabled = value;
   logoutBtn.disabled = value;
+  googleLoginBtn.disabled = value;
 }
 function friendlyError(error) {
   const code = error && error.code;
@@ -474,6 +477,21 @@ async function bootAuth() {
     }
   });
 }
+
+googleLoginBtn.addEventListener("click", async () => {
+  if (busy || !auth) return;
+  setBusy(true);
+  try {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    await signInWithPopup(auth, provider);
+    setStatus("Signed in with Google.");
+  } catch (error) {
+    setStatus(friendlyError(error), true);
+  } finally {
+    setBusy(false);
+  }
+});
 
 loginBtn.addEventListener("click", async () => {
   if (busy || !auth) return;
