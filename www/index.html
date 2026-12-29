@@ -519,9 +519,6 @@ document.getElementById("homeBtn").addEventListener("click", () => {
   menuStatusEl.textContent = "";
 });
 
-const startOverlayEl = document.getElementById("startOverlay");
-const startOverlayTitleEl = document.getElementById("startOverlayTitle");
-const startOverlayHintEl = document.getElementById("startOverlayHint");
 const statusEl = document.getElementById("accountStatus");
 const identityEl = document.getElementById("accountIdentity");
 const identifierEl = document.getElementById("accountIdentifier");
@@ -536,9 +533,6 @@ const googleLoginBtn = document.getElementById("googleLoginBtn");
 let auth = null;
 let db = null;
 let busy = false;
-let gameStarted = true;
-let awaitingStart = false;
-let countdownEndsAt = 0;
 
 function setStatus(message, isError = false) {
   statusEl.textContent = message;
@@ -683,6 +677,15 @@ bootAuth().catch(error => setStatus("Firebase setup error: " + friendlyError(err
 </script>
 
 <script>
+// Shared game state and DOM references must live in this classic script's
+// global lexical scope so both the renderer and Firebase/menu module can use them.
+const startOverlayEl = document.getElementById("startOverlay");
+const startOverlayTitleEl = document.getElementById("startOverlayTitle");
+const startOverlayHintEl = document.getElementById("startOverlayHint");
+let gameStarted = true;
+let awaitingStart = false;
+let countdownEndsAt = 0;
+
 const COLS = 10;
 const ROWS = 20;
 const SHAPES = {
