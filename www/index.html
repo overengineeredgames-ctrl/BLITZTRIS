@@ -704,7 +704,7 @@ function renderArenaBoards(playerIds) {
       for (let x = 0; x < 10; x++) {
         const cell = document.createElement("div");
         cell.className = "mini-cell";
-        const color = cells[y]?.[x];
+        const color = cells[y * 10 + x];
         if (color) {
           cell.classList.add("filled");
           cell.style.setProperty("--cell-color", color);
@@ -728,7 +728,8 @@ async function publishMyBoard(status = "playing") {
     await setDoc(doc(db, "matches", activeMatchId, "boards", auth.currentUser.uid), {
       uid: auth.currentUser.uid,
       name: auth.currentUser.displayName || auth.currentUser.email?.split("@")[0] || "PLAYER",
-      board: snap.board,
+      // Firestore rejects nested arrays, so store the 20x10 board as one flat array.
+      board: snap.board.flat(),
       score: snap.score,
       lines: snap.lines,
       status,
