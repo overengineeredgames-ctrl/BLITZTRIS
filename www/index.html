@@ -1577,8 +1577,10 @@ function loop(now) {
 }
 
 applyDeviceMode();
-// The game now waits at the main menu; Solo starts the existing game loop.
-
+// Create the board before the first animation frame. The menu runs the renderer
+// even before Solo is selected, so an empty array here caused draw() to crash.
+board = emptyBoard();
+current = null;
 lastFrame = performance.now();
 requestAnimationFrame(loop);
 </script>
