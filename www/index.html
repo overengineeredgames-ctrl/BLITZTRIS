@@ -525,7 +525,7 @@ import {
   signOut, onAuthStateChanged, deleteUser, GoogleAuthProvider, signInWithPopup
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, serverTimestamp
+  getFirestore, doc, getDoc, setDoc, serverTimestamp, collection, query, where, getDocs, runTransaction, onSnapshot, updateDoc, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -549,17 +549,139 @@ document.getElementById("menuMultiplayer").addEventListener("click", () => {
 document.getElementById("lobbyBackBtn").addEventListener("click", () => {
   document.body.classList.remove("multiplayer-open");
 });
-document.getElementById("createMatchBtn").addEventListener("click", () => {
-  const status = document.getElementById("lobbyStatus");
-  status.textContent = auth?.currentUser ? "Lobby interface is ready. Room creation is the next backend step." : "Please sign in first: open Profile & Settings.";
+let activeMatchId = null;
+let stopMatchListener = null;
+let activeMatch = null;
+let countdownStartedFor = null;
+
+function lobbyMessage(message, isError = false) {
+  const el = document.getElementById("lobbyStatus");
+  el.textContent = message;
+  el.style.color = isError ? "#fca5a5" : "#93c5fd";
+}
+function makeRoomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+function showMatch(match) {
+  activeMatch = match;
+  document.getElementById("lobbyRoom").hidden = false;
+  document.getElementById("roomCodeDisplay").textContent = match.code;
+  const slots = document.getElementById("playerSlots");
+  slots.replaceChildren();
+  for (let i = 0; i < match.maxPlayers; i++) {
+    const uid = match.players[i];
+    const ready = uid && match.readyPlayers.includes(uid);
+    const slot = document.createElement("div");
+    slot.className = "player-slot" + (ready ? " ready" : "");
+    slot.textContent = uid ? (uid === auth.currentUser?.uid ? "YOU" : "PLAYER " + (i + 1)) + (ready ? " · READY" : " · NOT READY") : "OPEN SLOT";
+    slots.appendChild(slot);
+  }
+  const meReady = match.readyPlayers.includes(auth.currentUser?.uid);
+  document.getElementById("readyBtn").textContent = meReady ? "CANCEL READY" : "READY UP";
+  document.getElementById("readyBtn").disabled = match.status !== "waiting";
+  if (match.status === "countdown") {
+    const seconds = Math.max(0, Math.ceil((match.countdownEndsAt - Date.now()) / 1000));
+    document.getElementById("lobbyRoomStatus").textContent = "MATCH STARTING IN " + seconds + "…";
+  } else if (match.status === "in_progress") {
+    document.getElementById("lobbyRoomStatus").textContent = "MATCH STARTED — GAME SYNC IS NEXT.";
+  } else {
+    document.getElementById("lobbyRoomStatus").textContent = match.players.length + " / " + match.maxPlayers + " PLAYERS";
+  }
+  if (match.status === "waiting" && match.players.length === match.maxPlayers &&
+      match.readyPlayers.length === match.maxPlayers && auth.currentUser?.uid === match.hostUid &&
+      countdownStartedFor !== activeMatchId) {
+    countdownStartedFor = activeMatchId;
+    const endAt = Date.now() + 5000;
+    updateDoc(doc(db, "matches", activeMatchId), { status: "countdown", countdownEndsAt: endAt })
+      .then(() => setTimeout(async () => {
+        try {
+          const latest = await getDoc(doc(db, "matches", activeMatchId));
+          if (latest.exists() && latest.data().status === "countdown" &&
+              latest.data().players.length === latest.data().maxPlayers &&
+              latest.data().readyPlayers.length === latest.data().maxPlayers) {
+            await updateDoc(doc(db, "matches", activeMatchId), { status: "in_progress" });
+          }
+        } catch (error) { lobbyMessage("Countdown error: " + error.message, true); }
+      }, 5100))
+      .catch(error => lobbyMessage("Could not start countdown: " + error.message, true));
+  }
+}
+function watchMatch(matchId) {
+  if (stopMatchListener) stopMatchListener();
+  activeMatchId = matchId;
+  countdownStartedFor = null;
+  stopMatchListener = onSnapshot(doc(db, "matches", matchId), snap => {
+    if (!snap.exists()) {
+      lobbyMessage("This room no longer exists.", true);
+      return;
+    }
+    showMatch(snap.data());
+  }, error => lobbyMessage("Room connection failed: " + error.message, true));
+}
+document.getElementById("createMatchBtn").addEventListener("click", async () => {
+  if (!auth?.currentUser || !db) return lobbyMessage("Please sign in first: open Profile & Settings.", true);
+  const btn = document.getElementById("createMatchBtn");
+  btn.disabled = true;
+  try {
+    const format = document.getElementById("lobbyFormat").value;
+    const maxPlayers = format === "4v4" ? 8 : Number(format);
+    let code = makeRoomCode();
+    for (let tries = 0; tries < 5; tries++) {
+      const exists = await getDocs(query(collection(db, "matches"), where("code", "==", code)));
+      if (exists.empty) break;
+      code = makeRoomCode();
+    }
+    const user = auth.currentUser;
+    const room = await (async () => {
+      const ref = doc(collection(db, "matches"));
+      await setDoc(ref, {
+        code, hostUid: user.uid, mode: document.getElementById("lobbyMode").value,
+        format, maxPlayers, players: [user.uid], readyPlayers: [],
+        status: "waiting", createdAt: serverTimestamp()
+      });
+      return ref;
+    })();
+    watchMatch(room.id);
+    lobbyMessage("Room created. Share the code with your players.");
+  } catch (error) {
+    lobbyMessage("Create failed: " + error.message, true);
+  } finally { btn.disabled = false; }
 });
-document.getElementById("joinMatchBtn").addEventListener("click", () => {
+document.getElementById("joinMatchBtn").addEventListener("click", async () => {
+  if (!auth?.currentUser || !db) return lobbyMessage("Please sign in first: open Profile & Settings.", true);
   const code = document.getElementById("roomCodeInput").value.trim().toUpperCase();
-  const status = document.getElementById("lobbyStatus");
-  status.textContent = code.length === 6 ? "Room lookup will be connected in the next multiplayer backend step." : "Enter a 6-character room code.";
+  if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) return lobbyMessage("Enter a valid 6-character room code.", true);
+  try {
+    const found = await getDocs(query(collection(db, "matches"), where("code", "==", code), where("status", "==", "waiting")));
+    if (found.empty) return lobbyMessage("No waiting room found with that code.", true);
+    const roomRef = found.docs[0].ref;
+    await runTransaction(db, async transaction => {
+      const snap = await transaction.get(roomRef);
+      if (!snap.exists()) throw new Error("Room not found.");
+      const data = snap.data();
+      if (data.status !== "waiting") throw new Error("That match has already started.");
+      if (data.players.includes(auth.currentUser.uid)) return;
+      if (data.players.length >= data.maxPlayers) throw new Error("That room is full.");
+      transaction.update(roomRef, { players: arrayUnion(auth.currentUser.uid) });
+    });
+    watchMatch(roomRef.id);
+    lobbyMessage("Joined room " + code + ".");
+  } catch (error) { lobbyMessage("Join failed: " + error.message, true); }
 });
-document.getElementById("readyBtn").addEventListener("click", () => {
-  document.getElementById("lobbyStatus").textContent = "Ready status will sync once room networking is connected.";
+document.getElementById("readyBtn").addEventListener("click", async () => {
+  if (!activeMatchId || !activeMatch || !auth?.currentUser) return;
+  try {
+    const ready = activeMatch.readyPlayers.includes(auth.currentUser.uid);
+    await updateDoc(doc(db, "matches", activeMatchId), {
+      readyPlayers: ready ? arrayRemove(auth.currentUser.uid) : arrayUnion(auth.currentUser.uid)
+    });
+  } catch (error) { lobbyMessage("Ready update failed: " + error.message, true); }
+});
+document.getElementById("lobbyBackBtn").addEventListener("click", () => {
+  document.body.classList.remove("multiplayer-open");
 });
 document.getElementById("menuLeaderboards").addEventListener("click", () => {
   menuStatusEl.textContent = "Leaderboards are planned for a future update.";
