@@ -1503,7 +1503,7 @@ document.getElementById("tSwap").addEventListener("click", () => triggerItem("sw
 function loop(now) {
   const dt = Math.min(100, now - lastFrame);
   lastFrame = now;
-  if (!over) {
+  if (!over && !document.body.classList.contains("menu-screen")) {
     timerEl.textContent = formatTime(now - runStart);
     if (!antiGravActive) {
       let interval = MODES[mode].baseDropMs;
