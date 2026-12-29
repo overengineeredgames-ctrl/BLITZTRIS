@@ -1055,6 +1055,7 @@ document.getElementById("returnMultiplayerBtn").addEventListener("click", () => 
   if (stopMatchListener) { stopMatchListener(); stopMatchListener = null; }
   if (stopBoardsListener) { stopBoardsListener(); stopBoardsListener = null; }
   if (stopAttacksListener) { stopAttacksListener(); stopAttacksListener = null; }
+  if (stopRematchListener) { stopRematchListener(); stopRematchListener = null; }
   if (boardPublishTimer) { clearInterval(boardPublishTimer); boardPublishTimer = null; }
 });
 function createDummyMatch() {
