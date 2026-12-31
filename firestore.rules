@@ -62,7 +62,8 @@ service cloud.firestore {
           && request.resource.data.uid == playerUid
           && request.resource.data.xp is int && request.resource.data.xp >= 0 && request.resource.data.xp <= 10000000
           && request.resource.data.score is int && request.resource.data.score >= 0
-          && request.resource.data.multiplier is number && request.resource.data.multiplier >= 1 && request.resource.data.multiplier <= 2
+          && request.resource.data.multiplier in [1, 1.1, 1.25, 1.5, 2]
+          && request.resource.data.xp <= request.resource.data.score * request.resource.data.multiplier / 10
           && request.resource.data.createdAt == request.time;
         allow update, delete: if false;
       }
