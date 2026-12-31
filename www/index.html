@@ -828,6 +828,7 @@ canvas#board { border-radius:0!important; }
       <div class="overlay" id="gameOver">
         <div style="font-size:22px;font-weight:900;color:#38bdf8;letter-spacing:0.1em;">RUN ENDED</div>
         <div id="finalStats" style="font-size:13px;color:#bfdbfe;"></div>
+        <div id="xpAwardStatus" style="font-size:12px;color:#7dd3fc;margin-top:6px;" role="status" aria-live="polite"></div>
         <button class="pill active" id="retryBtn" style="padding:9px 18px;font-size:12px;">PLAY AGAIN</button>
       </div>
     </div>
@@ -1925,7 +1926,9 @@ function renderLevelProgress(profile = currentProfile) {
 }
 async function awardPlayerXP(rawScore, multiplier = 1, awardId = "") {
   const user = auth?.currentUser;
-  if (!user || !db || !awardId) return null;
+  if (!user) throw new Error("Sign in to save XP.");
+  if (!db) throw new Error("Firebase is not connected.");
+  if (!awardId) throw new Error("Missing game run ID.");
   const baseXP = Math.max(0, Math.floor(Math.max(0, Number(rawScore) || 0) / 10));
   const earnedXP = Math.max(0, Math.floor(baseXP * multiplier));
   const profileRef = doc(db, "profiles", user.uid), awardRef = doc(db, "profiles", user.uid, "xpAwards", awardId);
@@ -1941,6 +1944,8 @@ async function awardPlayerXP(rawScore, multiplier = 1, awardId = "") {
   const fresh = await getDoc(profileRef);
   if (fresh.exists()) currentProfile = { ...currentProfile, ...fresh.data() };
   renderLevelProgress(currentProfile);
+  profileStatusEl.textContent = "XP saved: +" + outcome.earnedXP + " XP · LVL " + levelFromXP(currentProfile.xp || 0).level;
+  profileStatusEl.classList.remove("error");
   return outcome;
 }
 
@@ -2947,6 +2952,7 @@ let current = null;
 let score = 0;
 let lines = 0;
 let runStart = 0;
+let soloRunId = "";
 let soloScoreSaved = false;
 let soloScoreSaving = false;
 let dropAcc = 0;
@@ -3286,9 +3292,16 @@ function spawnNext() {
   if (collides(board, current.mat, current.x, current.y)) {
     over = true;
     finalStatsEl.textContent = "Score: " + score + " · Time: " + timerEl.textContent;
+    const xpStatusEl = document.getElementById("xpAwardStatus");
+    xpStatusEl.textContent = auth?.currentUser ? "Saving XP…" : "Sign in to save XP from this run.";
     gameOverEl.classList.add("show");
     if (!document.getElementById("multiplayerArena")?.classList.contains("show") && auth?.currentUser) {
-      awardPlayerXP(score, 1, "solo_" + Math.floor(runStart)).then(result => { if (result) finalStatsEl.textContent += result.already ? " · XP ALREADY AWARDED" : " · +" + result.earnedXP + " XP"; }).catch(error => { finalStatsEl.textContent += " · XP SAVE FAILED"; console.warn("XP award failed:", error); });
+      awardPlayerXP(score, 1, soloRunId || ("solo_" + Date.now().toString(36))).then(result => {
+        xpStatusEl.textContent = result ? (result.already ? "XP was already awarded for this run." : "+" + result.earnedXP + " XP EARNED") : "XP could not be saved.";
+      }).catch(error => {
+        xpStatusEl.textContent = "XP SAVE FAILED: " + (error.code || error.message || "Unknown Firebase error");
+        console.error("BLITZTRIS XP award failed:", error);
+      });
     }
     if (document.getElementById("multiplayerArena")?.classList.contains("show") && typeof window.publishBlitzBoard === "function") {
       window.publishBlitzBoard("out");
@@ -3534,6 +3547,7 @@ function startRun(newMode) {
     btn.classList.toggle("active", btn.dataset.mode === mode);
   });
   board = emptyBoard();
+  current = null;
   bag = [];
   queue = [];
   score = 0;
@@ -3541,6 +3555,7 @@ function startRun(newMode) {
   soloScoreSaved = false;
   soloScoreSaving = false;
   runStart = performance.now();
+  soloRunId = "solo_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
   dropAcc = 0;
   over = false;
   slowUntil = 0;
@@ -3553,13 +3568,22 @@ function startRun(newMode) {
   antiGravBlocks = [];
   launchedBlocks = [];
   particles = [];
+  shakePower = 0;
+  flashAlpha = 0;
+  comboTimeout = 0;
+  comboBannerEl.textContent = "";
+  comboBannerEl.classList.remove("show");
   resetPhaseState();
   boardShell.classList.remove("antigrav-glow");
   gameOverEl.classList.remove("show");
+  document.getElementById("xpAwardStatus").textContent = "";
+  timerEl.textContent = "00:00.00";
   lastRatingEl.textContent = "Score hidden until lock";
   ensureQueue();
   spawnNext();
   renderShop();
+  ctx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+  drawNext();
 }
 
 function drawNext() {
