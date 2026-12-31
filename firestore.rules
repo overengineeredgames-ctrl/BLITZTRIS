@@ -20,6 +20,22 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /profiles/{playerUid} {
+      allow read: if true;
+      allow create, update: if signedIn()
+        && request.auth.uid == playerUid
+        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 1
+        && request.resource.data.displayName.size() <= 24
+        && request.resource.data.avatarDataUrl is string
+        && request.resource.data.avatarDataUrl.size() <= 400000
+        && request.resource.data.ringColor is string
+        && request.resource.data.ringColor.matches('^#[0-9a-fA-F]{6}$')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     match /scores/{scoreId} {
       allow read: if true;
       allow create: if signedIn()
