@@ -395,6 +395,25 @@
   .leaderboard-status { min-height:18px; margin-top:10px; color:#93c5fd; font-size:11px; }
   .leaderboard-empty { padding:18px 10px; border:1px dashed #2563eb; color:#93c5fd; text-align:center; font-size:11px; }
   @media(max-width:480px) { .leaderboard-row { grid-template-columns:30px minmax(0,1fr) 82px 70px; } .leaderboard-row.multiplayer { grid-template-columns:24px minmax(0,1fr) 48px 52px 52px; gap:5px; padding:8px 6px; font-size:11px; } .leaderboard-time { display:none; } }
+  .profile-customizer { margin-top:14px; padding:14px; border:1px solid #23412c; background:#101710; border-radius:5px; }
+  .profile-customizer[hidden] { display:none; }
+  .profile-customizer h3 { margin:0 0 4px; color:var(--oeg-accent2); font-size:13px; letter-spacing:.08em; }
+  .profile-customizer p { margin:0 0 14px; color:var(--oeg-muted); font-size:10px; }
+  .profile-editor { display:grid; grid-template-columns:76px minmax(0,1fr); gap:12px; align-items:center; }
+  .profile-editor-fields { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:9px 12px; align-items:end; }
+  .profile-editor-fields label { display:grid; gap:5px; color:var(--oeg-muted); font-size:10px; font-weight:800; letter-spacing:.08em; }
+  .profile-editor-fields .profile-name-field { grid-column:1 / -1; }
+  .profile-editor-fields input[type="color"] { width:45px; height:38px; padding:3px; border:1px solid var(--oeg-line); background:#101710; }
+  .profile-avatar { width:48px; height:48px; flex:0 0 auto; display:grid; place-items:center; overflow:hidden; border:3px solid var(--profile-ring,#61d095); border-radius:50%; background:#19251c; color:#f3f5eb; font-weight:900; }
+  .profile-avatar img { width:100%; height:100%; object-fit:cover; }
+  .profile-editor .profile-avatar { width:68px; height:68px; font-size:25px; }
+  .profile-player-name { min-width:0; display:flex; align-items:center; gap:8px; overflow:hidden; }
+  .profile-player-name .profile-avatar { width:32px; height:32px; border-width:2px; font-size:12px; }
+  .profile-player-name span { min-width:0; overflow-wrap:anywhere; }
+  .profile-customizer-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px; }
+  .profile-customizer-status { min-height:16px; color:var(--oeg-muted); font-size:10px; }
+  .profile-customizer-status.error { color:#f3a49a; }
+  @media(max-width:480px) { .profile-editor { grid-template-columns:1fr; } .profile-editor-fields { grid-template-columns:1fr auto; } }
   .menu-home-btn { margin-bottom: 8px; }
   .match-browser { margin-top:18px; padding:14px; background:#151815; border:1px solid var(--oeg-line); border-radius:4px; }
   .match-browser-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
@@ -700,6 +719,29 @@ canvas#board { border-radius:0!important; }
       </div>
     </div>
     <div class="account-status" id="accountStatus" role="status" aria-live="polite">Connect Firebase to enable player accounts.</div>
+    <section class="profile-customizer" id="profileCustomizer" aria-label="Player profile" hidden>
+      <h3>PLAYER PROFILE</h3>
+      <p>Your name, picture, and ring color appear on the leaderboard and in multiplayer.</p>
+      <div class="profile-editor">
+        <div class="profile-avatar" id="profilePreviewAvatar" aria-label="Profile picture preview">P</div>
+        <div class="profile-editor-fields">
+          <label class="profile-name-field" for="profileDisplayName">DISPLAY NAME
+            <input class="account-input" id="profileDisplayName" type="text" maxlength="24" autocomplete="nickname" placeholder="Your player name">
+          </label>
+          <label for="profilePictureInput">PROFILE PICTURE
+            <input class="account-input" id="profilePictureInput" type="file" accept="image/*">
+          </label>
+          <label for="profileRingColor">RING COLOR
+            <input id="profileRingColor" type="color" value="#61d095" aria-label="Profile picture ring color">
+          </label>
+        </div>
+      </div>
+      <div class="profile-customizer-actions">
+        <button class="pill active" id="saveProfileBtn" type="button">SAVE PROFILE</button>
+        <button class="pill" id="removeProfilePictureBtn" type="button">REMOVE PICTURE</button>
+        <div class="profile-customizer-status" id="profileStatus" role="status" aria-live="polite"></div>
+      </div>
+    </section>
   </section>
 
   <div class="main">
@@ -766,7 +808,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/fireba
 import {
   getAuth, setPersistence, browserLocalPersistence,
   createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  signOut, onAuthStateChanged, deleteUser, GoogleAuthProvider, signInWithPopup
+  signOut, onAuthStateChanged, deleteUser, GoogleAuthProvider, signInWithPopup, updateProfile
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, addDoc, serverTimestamp, collection, query, where, getDocs, orderBy, limit, runTransaction, onSnapshot, updateDoc, arrayUnion, arrayRemove
@@ -1187,6 +1229,8 @@ function showMultiplayerResults(playerIds) {
     return {
       uid,
       name: data.name || (uid === auth.currentUser?.uid ? "YOU" : "PLAYER"),
+      avatarDataUrl: data.avatarDataUrl || "",
+      ringColor: data.ringColor || "#61d095",
       score: Number(data.score || 0),
       lines: Number(data.lines || 0),
       duration: data.duration || "—",
@@ -1213,6 +1257,9 @@ function showMultiplayerResults(playerIds) {
   standings.forEach((p,index) => {
     const card = document.createElement("article");
     card.className = "result-player" + (p.status !== "out" && winner.length === 1 ? " winner" : "");
+    const avatar = document.createElement("div");
+    avatar.className = "profile-avatar";
+    renderProfileAvatar(avatar, p, p.name);
     const heading = document.createElement("h3");
     heading.textContent = (p.status !== "out" && winner.length === 1 ? "1ST · " : (index+1) + (index===0?"ST":index===1?"ND":index===2?"RD":"TH") + " · ") + p.name + (p.uid === auth.currentUser?.uid ? " (YOU)" : "");
     const stats = document.createElement("div");
@@ -1225,7 +1272,7 @@ function showMultiplayerResults(playerIds) {
       item.appendChild(strong);
       stats.appendChild(item);
     });
-    card.append(heading,stats);
+    card.append(avatar,heading,stats);
     root.appendChild(card);
   });
   document.getElementById("multiplayerArena").classList.remove("show");
@@ -1396,11 +1443,18 @@ function renderArenaBoards(playerIds) {
     card.className = "arena-player";
     const head = document.createElement("div");
     head.className = "arena-player-head";
+    const identity = document.createElement("div");
+    identity.className = "profile-player-name";
+    const avatar = document.createElement("span");
+    avatar.className = "profile-avatar";
+    const displayName = data?.name || "OPPONENT";
+    renderProfileAvatar(avatar, data || {}, displayName);
     const name = document.createElement("span");
-    name.textContent = data?.name || "OPPONENT";
+    name.textContent = displayName;
+    identity.append(avatar, name);
     const scoreText = document.createElement("span");
     scoreText.textContent = data ? String(data.score || 0) + " PTS" : "WAITING";
-    head.append(name, scoreText);
+    head.append(identity, scoreText);
     card.appendChild(head);
     const grid = document.createElement("div");
     grid.className = "mini-board";
@@ -1440,7 +1494,9 @@ async function publishMyBoard(status = "playing") {
     }
     await setDoc(doc(db, "matches", activeMatchId, "boards", auth.currentUser.uid), {
       uid: auth.currentUser.uid,
-      name: auth.currentUser.displayName || auth.currentUser.email?.split("@")[0] || "PLAYER",
+      name: profileLabel(currentProfile, auth.currentUser.displayName || auth.currentUser.email?.split("@")[0] || "PLAYER"),
+      avatarDataUrl: currentProfile.avatarDataUrl || "",
+      ringColor: currentProfile.ringColor || "#61d095",
       // Firestore rejects nested arrays, so store the 20x10 board as one flat array.
       board: snap.board.flat(),
       score: snap.score,
@@ -1738,6 +1794,152 @@ const loginBtn = document.getElementById("loginBtn");
 const createBtn = document.getElementById("createAccountBtn");
 const logoutBtn = document.getElementById("logoutBtn");
 const googleLoginBtn = document.getElementById("googleLoginBtn");
+const profileCustomizerEl = document.getElementById("profileCustomizer");
+const profileNameInput = document.getElementById("profileDisplayName");
+const profilePictureInput = document.getElementById("profilePictureInput");
+const profileRingInput = document.getElementById("profileRingColor");
+const profilePreviewEl = document.getElementById("profilePreviewAvatar");
+const profileStatusEl = document.getElementById("profileStatus");
+
+let currentProfile = { displayName: "", avatarDataUrl: "", ringColor: "#61d095" };
+
+function renderProfileAvatar(element, profile = {}, displayName = "PLAYER") {
+  if (!element) return;
+  element.replaceChildren();
+  const ringColor = /^#[0-9a-f]{6}$/i.test(profile.ringColor || "") ? profile.ringColor : "#61d095";
+  element.style.setProperty("--profile-ring", ringColor);
+  if (typeof profile.avatarDataUrl === "string" && profile.avatarDataUrl.startsWith("data:image/")) {
+    const image = document.createElement("img");
+    image.src = profile.avatarDataUrl;
+    image.alt = "";
+    element.appendChild(image);
+  } else {
+    element.textContent = (displayName.trim().charAt(0) || "P").toUpperCase();
+  }
+}
+
+function profileLabel(profile, fallback = "PLAYER") {
+  const label = typeof profile.displayName === "string" ? profile.displayName.trim() : "";
+  return label || fallback || "PLAYER";
+}
+
+function updateProfilePreview() {
+  currentProfile = { ...currentProfile, displayName: profileNameInput.value, ringColor: profileRingInput.value };
+  renderProfileAvatar(profilePreviewEl, currentProfile, currentProfile.displayName);
+}
+
+async function loadPlayerProfile(user) {
+  profileCustomizerEl.hidden = !user;
+  if (!user || !db) return;
+  profileStatusEl.textContent = "Loading your profile…";
+  try {
+    const profileSnap = await getDoc(doc(db, "profiles", user.uid));
+    const profile = profileSnap.exists() ? profileSnap.data() : {};
+    let fallbackName = user.displayName || user.email?.split("@")[0] || "PLAYER";
+    const usernameDocs = await getDocs(query(collection(db, "usernames"), where("uid", "==", user.uid), limit(1)));
+    if (!usernameDocs.empty) fallbackName = usernameDocs.docs[0].id;
+    currentProfile = {
+      displayName: typeof profile.displayName === "string" && profile.displayName.trim() ? profile.displayName : fallbackName,
+      avatarDataUrl: typeof profile.avatarDataUrl === "string" ? profile.avatarDataUrl : "",
+      ringColor: /^#[0-9a-f]{6}$/i.test(profile.ringColor || "") ? profile.ringColor : "#61d095"
+    };
+    profileNameInput.value = currentProfile.displayName;
+    profileRingInput.value = currentProfile.ringColor;
+    renderProfileAvatar(profilePreviewEl, currentProfile, currentProfile.displayName);
+    identityEl.textContent = "Signed in as " + currentProfile.displayName;
+    profileStatusEl.textContent = profileSnap.exists() ? "Profile saved to your account." : "Set up your player profile.";
+  } catch (error) {
+    profileStatusEl.textContent = "Couldn’t load your profile: " + error.message;
+    profileStatusEl.classList.add("error");
+  }
+}
+
+function resizeProfilePicture(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) return reject(new Error("Choose an image file."));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Couldn’t read that picture."));
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error("That picture couldn’t be opened."));
+      image.onload = () => {
+        const size = Math.min(image.naturalWidth, image.naturalHeight);
+        const canvas = document.createElement("canvas");
+        canvas.width = 192;
+        canvas.height = 192;
+        const context = canvas.getContext("2d");
+        if (!context) return reject(new Error("Picture editing is unavailable in this browser."));
+        context.drawImage(image, (image.naturalWidth - size) / 2, (image.naturalHeight - size) / 2, size, size, 0, 0, 192, 192);
+        resolve(canvas.toDataURL("image/jpeg", .82));
+      };
+      image.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+profileNameInput.addEventListener("input", updateProfilePreview);
+profileRingInput.addEventListener("input", updateProfilePreview);
+profilePictureInput.addEventListener("change", async () => {
+  const file = profilePictureInput.files?.[0];
+  if (!file) return;
+  profileStatusEl.classList.remove("error");
+  try {
+    currentProfile.avatarDataUrl = await resizeProfilePicture(file);
+    updateProfilePreview();
+    profileStatusEl.textContent = "Picture ready. Save your profile to publish it.";
+  } catch (error) {
+    profileStatusEl.textContent = error.message;
+    profileStatusEl.classList.add("error");
+  }
+});
+
+document.getElementById("removeProfilePictureBtn").addEventListener("click", () => {
+  currentProfile.avatarDataUrl = "";
+  profilePictureInput.value = "";
+  updateProfilePreview();
+  profileStatusEl.textContent = "Picture removed. Save your profile to apply the change.";
+});
+
+document.getElementById("saveProfileBtn").addEventListener("click", async () => {
+  const user = auth?.currentUser;
+  if (!user || !db) {
+    profileStatusEl.textContent = "Sign in to save your profile.";
+    profileStatusEl.classList.add("error");
+    return;
+  }
+  const displayName = profileNameInput.value.trim();
+  if (!displayName || displayName.length > 24) {
+    profileStatusEl.textContent = "Choose a display name with 1–24 characters.";
+    profileStatusEl.classList.add("error");
+    return;
+  }
+  profileStatusEl.classList.remove("error");
+  const saveButton = document.getElementById("saveProfileBtn");
+  saveButton.disabled = true;
+  profileStatusEl.textContent = "Saving profile…";
+  try {
+    const profile = {
+      displayName,
+      avatarDataUrl: currentProfile.avatarDataUrl || "",
+      ringColor: /^#[0-9a-f]{6}$/i.test(profileRingInput.value) ? profileRingInput.value : "#61d095",
+      updatedAt: serverTimestamp()
+    };
+    if (profile.avatarDataUrl.length > 400000) throw new Error("That picture is too large. Choose a smaller image.");
+    await setDoc(doc(db, "profiles", user.uid), profile, { merge: true });
+    await updateProfile(user, { displayName });
+    currentProfile = { ...profile, updatedAt: undefined };
+    identityEl.textContent = "Signed in as " + displayName;
+    profileStatusEl.textContent = "Profile saved. It will show up across your devices.";
+    if (document.body.classList.contains("leaderboard-open")) loadLeaderboard();
+    if (activeMatchId && !isDummyMatch) publishMyBoard("playing");
+  } catch (error) {
+    profileStatusEl.textContent = "Couldn’t save profile: " + error.message;
+    profileStatusEl.classList.add("error");
+  } finally {
+    saveButton.disabled = false;
+  }
+});
 
 let auth = null;
 let db = null;
@@ -1766,6 +1968,10 @@ async function loadSoloLeaderboard() {
       orderBy("score", "desc"),
       limit(10)
     ));
+    const profiles = await Promise.all(scores.docs.map(async snapshot => {
+      const playerProfile = await getDoc(doc(db, "profiles", snapshot.data().uid));
+      return playerProfile.exists() ? playerProfile.data() : {};
+    }));
     if (loadId !== leaderboardLoadId) return;
     list.replaceChildren();
     if (scores.empty) {
@@ -1776,14 +1982,21 @@ async function loadSoloLeaderboard() {
     } else {
       scores.docs.forEach((snapshot, index) => {
         const rowData = snapshot.data();
+        const profile = profiles[index] || {};
         const row = document.createElement("div");
         row.className = "leaderboard-row";
         const rank = document.createElement("span");
         rank.className = "leaderboard-rank";
         rank.textContent = String(index + 1).padStart(2, "0");
         const name = document.createElement("span");
-        name.className = "leaderboard-name";
-        name.textContent = rowData.username || "PLAYER";
+        name.className = "leaderboard-name profile-player-name";
+        const avatar = document.createElement("span");
+        avatar.className = "profile-avatar";
+        const displayName = profileLabel(profile, rowData.username || "PLAYER");
+        renderProfileAvatar(avatar, profile, displayName);
+        const nameText = document.createElement("span");
+        nameText.textContent = displayName;
+        name.append(avatar, nameText);
         const value = document.createElement("span");
         value.className = "leaderboard-score";
         value.textContent = Number(rowData.score || 0).toLocaleString();
@@ -1835,9 +2048,13 @@ async function loadMultiplayerLeaderboard() {
       orderBy("bestStreak", "desc"),
       limit(10)
     ));
-    if (loadId !== leaderboardLoadId) return;
-    const rows = stats.docs.map(snapshot => snapshot.data())
+    const rows = stats.docs.map(snapshot => ({ uid: snapshot.id, ...snapshot.data() }))
       .sort((a,b) => Number(b.wins || 0) - Number(a.wins || 0) || Number(b.bestStreak || 0) - Number(a.bestStreak || 0));
+    const profiles = await Promise.all(rows.map(async row => {
+      const profile = await getDoc(doc(db, "profiles", row.uid));
+      return profile.exists() ? profile.data() : {};
+    }));
+    if (loadId !== leaderboardLoadId) return;
     list.replaceChildren();
     if (!rows.length) {
       const empty = document.createElement("div");
@@ -1854,14 +2071,21 @@ async function loadMultiplayerLeaderboard() {
       });
       list.appendChild(header);
       rows.forEach((rowData,index) => {
+        const profile = profiles[index] || {};
         const row = document.createElement("div");
         row.className = "leaderboard-row multiplayer";
         const rank = document.createElement("span");
         rank.className = "leaderboard-rank";
         rank.textContent = String(index + 1).padStart(2, "0");
         const name = document.createElement("span");
-        name.className = "leaderboard-name";
-        name.textContent = rowData.username || "PLAYER";
+        name.className = "leaderboard-name profile-player-name";
+        const avatar = document.createElement("span");
+        avatar.className = "profile-avatar";
+        const displayName = profileLabel(profile, rowData.username || "PLAYER");
+        renderProfileAvatar(avatar, profile, displayName);
+        const nameText = document.createElement("span");
+        nameText.textContent = displayName;
+        name.append(avatar, nameText);
         const wins = document.createElement("span");
         wins.className = "leaderboard-score";
         wins.textContent = Number(rowData.wins || 0).toLocaleString();
@@ -1966,16 +2190,19 @@ async function bootAuth() {
   db = getFirestore(app);
   await setPersistence(auth, browserLocalPersistence);
 
-  onAuthStateChanged(auth, user => {
+  onAuthStateChanged(auth, async user => {
     signedOutEl.hidden = Boolean(user);
     signedInEl.hidden = !user;
     if (user) {
       identityEl.textContent = "Signed in as " + (user.displayName || user.email || "player");
       setStatus("You're signed in. Your game session is saved on this device.");
+      await loadPlayerProfile(user);
       startMatchBrowser();
       if (over && !document.getElementById("multiplayerArena")?.classList.contains("show")) submitSoloScore();
       if (document.body.classList.contains("leaderboard-open")) loadLeaderboard();
     } else {
+      currentProfile = { displayName: "", avatarDataUrl: "", ringColor: "#61d095" };
+      profileCustomizerEl.hidden = true;
       identityEl.textContent = "Not signed in";
       if (stopMatchBrowserListener) { stopMatchBrowserListener(); stopMatchBrowserListener = null; }
       startMatchBrowser();
@@ -3085,3 +3312,4 @@ requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+
