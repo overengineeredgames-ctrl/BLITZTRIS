@@ -1336,7 +1336,7 @@ function showMultiplayerResults(playerIds) {
     avatar.className = "profile-avatar";
     renderProfileAvatar(avatar, p, p.name);
     const heading = document.createElement("h3");
-    heading.textContent = (p.status !== "out" && winner.length === 1 ? "1ST · " : (index+1) + (index===0?"ST":index===1?"ND":index===2?"RD":"TH") + " · ") + p.name + (p.uid === auth.currentUser?.uid ? " (YOU)" : "");
+    heading.textContent = (p.status !== "out" && winner.length === 1 ? "1ST · " : (index+1) + (index===0?"ST":index===1?"ND":index===2?"RD":"TH") + " · ") + p.name + " · LVL " + p.level + (p.uid === auth.currentUser?.uid ? " (YOU)" : "");
     const stats = document.createElement("div");
     stats.className = "result-stats";
     [["SCORE",p.score],["LINES",p.lines],["TIME",p.duration],["RESULT",p.status === "out" ? "OUT" : p.status === "playing" ? "WINNER" : "—"]].forEach(([label,value]) => {
@@ -1534,7 +1534,7 @@ function renderArenaBoards(playerIds) {
     const displayName = data?.name || "OPPONENT";
     renderProfileAvatar(avatar, data || {}, displayName);
     const name = document.createElement("span");
-    name.textContent = displayName + " · LVL " + Math.max(1, Number(profile.level || 1));
+    name.textContent = displayName + " · LVL " + Math.max(1, Number(data?.level || 1));
     identity.append(avatar, name);
     const scoreText = document.createElement("span");
     scoreText.textContent = data ? String(data.score || 0) + " PTS" : "WAITING";
@@ -2121,7 +2121,7 @@ function makeFriendCard(profile, uid, subtitle, actions = []) {
   const details = document.createElement("div");
   details.className = "friend-details";
   const heading = document.createElement("strong");
-  heading.textContent = name;
+  heading.textContent = name + " · LVL " + Math.max(1, Number(profile.level || 1));
   const detail = document.createElement("span");
   detail.textContent = subtitle;
   details.append(heading, detail);
