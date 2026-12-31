@@ -22,9 +22,10 @@ service cloud.firestore {
 
     match /profiles/{playerUid} {
       allow read: if true;
-      allow create, update: if signedIn()
+      allow create: if signedIn()
         && request.auth.uid == playerUid
-        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt'])
+        && request.resource.data.keys().hasAll(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 1
         && request.resource.data.displayName.size() <= 24
@@ -32,7 +33,89 @@ service cloud.firestore {
         && request.resource.data.avatarDataUrl.size() <= 400000
         && request.resource.data.ringColor is string
         && request.resource.data.ringColor.matches('^#[0-9a-fA-F]{6}$')
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.lastSeenAt == request.time;
+      allow update: if signedIn()
+        && request.auth.uid == playerUid
+        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt'])
+        && request.resource.data.keys().hasAll(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 1
+        && request.resource.data.displayName.size() <= 24
+        && request.resource.data.avatarDataUrl is string
+        && request.resource.data.avatarDataUrl.size() <= 400000
+        && request.resource.data.ringColor is string
+        && request.resource.data.ringColor.matches('^#[0-9a-fA-F]{6}$')
+        && request.resource.data.lastSeenAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt'])
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt'])
+            && request.resource.data.updatedAt == request.time
+            && request.resource.data.lastSeenAt == request.time));
+      allow delete: if false;
+    }
+
+    match /friendRequests/{requestId} {
+      allow read: if signedIn()
+        && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'fromName', 'status', 'createdAt'])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.fromName is string
+        && request.resource.data.fromName.size() >= 1
+        && request.resource.data.fromName.size() <= 24
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow delete: if signedIn() && request.auth.uid == resource.data.toUid;
+      allow update: if false;
+    }
+
+    match /friendships/{friendshipId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.uids;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uids', 'createdAt'])
+        && request.resource.data.uids is list
+        && request.resource.data.uids.size() == 2
+        && request.auth.uid in request.resource.data.uids
+        && request.resource.data.uids[0] is string
+        && request.resource.data.uids[1] is string
+        && request.resource.data.uids[0] != request.resource.data.uids[1]
+        && ((exists(/databases/$(database)/documents/friendRequests/$(request.resource.data.uids[0] + '__' + request.resource.data.uids[1]))
+          && get(/databases/$(database)/documents/friendRequests/$(request.resource.data.uids[0] + '__' + request.resource.data.uids[1])).data.fromUid == request.resource.data.uids[0]
+          && get(/databases/$(database)/documents/friendRequests/$(request.resource.data.uids[0] + '__' + request.resource.data.uids[1])).data.toUid == request.auth.uid)
+          || (exists(/databases/$(database)/documents/friendRequests/$(request.resource.data.uids[1] + '__' + request.resource.data.uids[0]))
+          && get(/databases/$(database)/documents/friendRequests/$(request.resource.data.uids[1] + '__' + request.resource.data.uids[0])).data.fromUid == request.resource.data.uids[1]
+          && get(/databases/$(database)/documents/friendRequests/$(request.resource.data.uids[1] + '__' + request.resource.data.uids[0])).data.toUid == request.auth.uid))
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /matchInvites/{inviteId} {
+      allow read: if signedIn()
+        && (request.auth.uid == resource.data.fromUid || request.auth.uid == resource.data.toUid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'fromName', 'matchId', 'status', 'createdAt'])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.fromName is string
+        && request.resource.data.matchId is string
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && (exists(/databases/$(database)/documents/friendships/$(request.auth.uid + '__' + request.resource.data.toUid))
+          || exists(/databases/$(database)/documents/friendships/$(request.resource.data.toUid + '__' + request.auth.uid)))
+        && exists(/databases/$(database)/documents/matches/$(request.resource.data.matchId))
+        && request.auth.uid in get(/databases/$(database)/documents/matches/$(request.resource.data.matchId)).data.players
+        && get(/databases/$(database)/documents/matches/$(request.resource.data.matchId)).data.status == 'waiting'
+        && get(/databases/$(database)/documents/matches/$(request.resource.data.matchId)).data.players.size()
+          < get(/databases/$(database)/documents/matches/$(request.resource.data.matchId)).data.maxPlayers;
+      allow update: if signedIn()
+        && request.auth.uid == resource.data.toUid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'respondedAt'])
+        && request.resource.data.status in ['accepted', 'declined']
+        && request.resource.data.respondedAt == request.time;
       allow delete: if false;
     }
 
