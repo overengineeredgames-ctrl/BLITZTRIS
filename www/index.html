@@ -343,6 +343,8 @@
   .menu-btn span { display: block; color: #93c5fd; font-size: 11px; line-height: 1.4; margin-top: 6px; }
   .menu-btn.primary { background: linear-gradient(135deg,#075985,#1d4ed8); border-color: #38bdf8; }
   .menu-footer { text-align: center; color: #6485b5; font-size: 10px; letter-spacing: .08em; }
+  .contact-us-button { position:fixed; left:16px; bottom:14px; z-index:90; padding:9px 13px; border:1px solid var(--oeg-line); border-radius:4px; background:#171a14; color:var(--oeg-text); font-size:10px; font-weight:900; letter-spacing:.1em; text-decoration:none; box-shadow:0 4px 14px #0008; }
+  .contact-us-button:hover,.contact-us-button:focus-visible { border-color:var(--oeg-accent2); color:var(--oeg-accent2); }
   .menu-status { min-height: 18px; color: #93c5fd; text-align: center; font-size: 12px; }
   .multiplayer-panel { display:none; width:100%; max-width:780px; background:linear-gradient(155deg,rgba(10,31,62,.98),rgba(4,9,19,.98)); border:1px solid #1e427d; border-radius:20px; padding:20px; box-shadow:0 0 42px rgba(29,78,216,.16); }
   .menu-screen.multiplayer-open .main-menu { display:none; }
@@ -569,6 +571,7 @@ canvas#board { border-radius:0!important; }
     </div>
     <div class="menu-status" id="menuStatus" role="status" aria-live="polite"></div>
     <div class="menu-footer">GAMES BY PLAYERS. FOR PLAYERS.</div>
+    <a class="contact-us-button" href="https://overengineeredgames-ctrl.github.io/OEG-main-page/" target="_blank" rel="noopener noreferrer">CONTACT US ↗</a>
   </section>
   <section class="multiplayer-panel" id="multiplayerPanel" aria-label="Multiplayer lobby">
     <button class="pill menu-home-btn" id="lobbyBackBtn" type="button">← MAIN MENU</button>
