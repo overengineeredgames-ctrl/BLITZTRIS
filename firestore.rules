@@ -40,6 +40,65 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    function validMultiplayerStats(data, playerUid) {
+      return data.keys().hasAll([
+          'uid', 'username', 'wins', 'losses', 'currentStreak', 'bestStreak',
+          'lastResult', 'lastMatchId', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'wins', 'losses', 'currentStreak', 'bestStreak',
+          'lastResult', 'lastMatchId', 'updatedAt'
+        ])
+        && data.uid == playerUid
+        && validUsername(data.username)
+        && exists(/databases/$(database)/documents/usernames/$(data.username))
+        && get(/databases/$(database)/documents/usernames/$(data.username)).data.uid == playerUid
+        && data.wins is int && data.wins >= 0
+        && data.losses is int && data.losses >= 0
+        && data.currentStreak is int && data.currentStreak >= 0
+        && data.bestStreak is int && data.bestStreak >= data.currentStreak
+        && data.lastResult in ['win', 'loss']
+        && data.lastMatchId is string
+        && data.updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/multiplayerStats/$(playerUid)/matches/$(data.lastMatchId))
+        && getAfter(/databases/$(database)/documents/multiplayerStats/$(playerUid)/matches/$(data.lastMatchId)).data.result == data.lastResult;
+    }
+
+    match /multiplayerStats/{playerUid} {
+      allow read: if true;
+      allow create: if signedIn()
+        && request.auth.uid == playerUid
+        && validMultiplayerStats(request.resource.data, playerUid)
+        && request.resource.data.wins == (request.resource.data.lastResult == 'win' ? 1 : 0)
+        && request.resource.data.losses == (request.resource.data.lastResult == 'loss' ? 1 : 0)
+        && request.resource.data.currentStreak == (request.resource.data.lastResult == 'win' ? 1 : 0)
+        && request.resource.data.bestStreak == request.resource.data.currentStreak;
+      allow update: if signedIn()
+        && request.auth.uid == playerUid
+        && validMultiplayerStats(request.resource.data, playerUid)
+        && request.resource.data.lastMatchId != resource.data.lastMatchId
+        && request.resource.data.wins == resource.data.wins + (request.resource.data.lastResult == 'win' ? 1 : 0)
+        && request.resource.data.losses == resource.data.losses + (request.resource.data.lastResult == 'loss' ? 1 : 0)
+        && request.resource.data.currentStreak == (request.resource.data.lastResult == 'win' ? resource.data.currentStreak + 1 : 0)
+        && request.resource.data.bestStreak == (request.resource.data.currentStreak > resource.data.bestStreak ? request.resource.data.currentStreak : resource.data.bestStreak);
+      allow delete: if false;
+
+      match /matches/{matchId} {
+        allow read: if signedIn() && request.auth.uid == playerUid;
+        allow create: if signedIn()
+          && request.auth.uid == playerUid
+          && request.resource.data.keys().hasOnly(['uid', 'matchId', 'result', 'createdAt'])
+          && request.resource.data.uid == playerUid
+          && request.resource.data.matchId == matchId
+          && request.resource.data.result in ['win', 'loss']
+          && request.resource.data.createdAt == request.time
+          && exists(/databases/$(database)/documents/matches/$(matchId))
+          && get(/databases/$(database)/documents/matches/$(matchId)).data.status == 'in_progress'
+          && playerUid in get(/databases/$(database)/documents/matches/$(matchId)).data.players;
+        allow update, delete: if false;
+      }
+    }
+
     function validMatchData(data) {
       return data.keys().hasAll([
           'hostUid', 'mode', 'format', 'maxPlayers', 'players',

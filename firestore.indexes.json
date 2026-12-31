@@ -7,6 +7,14 @@
         { "fieldPath": "mode", "order": "ASCENDING" },
         { "fieldPath": "score", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "multiplayerStats",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "wins", "order": "DESCENDING" },
+        { "fieldPath": "bestStreak", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

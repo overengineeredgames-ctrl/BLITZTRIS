@@ -383,14 +383,18 @@
   .leaderboard-controls select { min-width:150px; }
   .leaderboard-list { display:grid; gap:6px; }
   .leaderboard-row { display:grid; grid-template-columns:38px minmax(0,1fr) 100px 90px; align-items:center; gap:8px; padding:10px; background:#050d1c; border:1px solid #173463; border-left:3px solid #28558e; }
+  .leaderboard-row.multiplayer { grid-template-columns:38px minmax(0,1fr) 72px 74px 74px; }
+  .leaderboard-row.multiplayer.header { padding-top:5px; padding-bottom:5px; background:transparent; border:0; color:#93a1b0; font-size:9px; letter-spacing:.08em; }
+  .leaderboard-row.multiplayer.header span:nth-child(n+3) { text-align:right; }
   .leaderboard-row:first-child { border-left-color:#f4c95d; }
   .leaderboard-rank { color:#7dd3fc; font-weight:900; font-family:ui-monospace,monospace; }
   .leaderboard-name { min-width:0; overflow-wrap:anywhere; font-weight:800; }
   .leaderboard-score { text-align:right; color:#e8f1ff; font-weight:900; font-family:ui-monospace,monospace; }
   .leaderboard-time { text-align:right; color:#93c5fd; font-size:11px; font-family:ui-monospace,monospace; }
+  .leaderboard-streak,.leaderboard-best { text-align:right; color:#93c5fd; font:800 11px/1.2 ui-monospace,monospace; font-variant-numeric:tabular-nums; }
   .leaderboard-status { min-height:18px; margin-top:10px; color:#93c5fd; font-size:11px; }
   .leaderboard-empty { padding:18px 10px; border:1px dashed #2563eb; color:#93c5fd; text-align:center; font-size:11px; }
-  @media(max-width:480px) { .leaderboard-row { grid-template-columns:30px minmax(0,1fr) 82px; } .leaderboard-time { display:none; } }
+  @media(max-width:480px) { .leaderboard-row { grid-template-columns:30px minmax(0,1fr) 82px 70px; } .leaderboard-row.multiplayer { grid-template-columns:24px minmax(0,1fr) 48px 52px 52px; gap:5px; padding:8px 6px; font-size:11px; } .leaderboard-time { display:none; } }
   .menu-home-btn { margin-bottom: 8px; }
   .match-browser { margin-top:18px; padding:14px; background:#151815; border:1px solid var(--oeg-line); border-radius:4px; }
   .match-browser-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
@@ -614,10 +618,16 @@ canvas#board { border-radius:0!important; }
   <section class="menu-profile-panel" id="menuProfilePanel">
     <button class="pill menu-home-btn" id="profileBackBtn" type="button">← MAIN MENU</button>
   </section>
-  <section class="leaderboard-panel" id="leaderboardPanel" aria-label="Solo leaderboards">
+  <section class="leaderboard-panel" id="leaderboardPanel" aria-label="Leaderboards">
     <button class="pill menu-home-btn" id="leaderboardBackBtn" type="button">← MAIN MENU</button>
-    <div class="leaderboard-heading"><h2>LEADERBOARDS</h2><p>Top solo runs by mode. Sign in with a username to submit your score.</p></div>
-    <div class="leaderboard-controls"><label for="leaderboardMode" class="label" style="margin:0">MODE</label><select class="account-input" id="leaderboardMode"><option>Easy</option><option>Normal</option><option>Hard</option></select><button class="pill" id="refreshLeaderboardBtn" type="button">↻ REFRESH</button></div>
+    <div class="leaderboard-heading"><h2>LEADERBOARDS</h2><p>Solo high scores and multiplayer wins.</p></div>
+    <div class="leaderboard-controls">
+      <label for="leaderboardType" class="label" style="margin:0">BOARD</label>
+      <select class="account-input" id="leaderboardType"><option value="solo">SOLO SCORES</option><option value="multiplayer">MULTIPLAYER WINS</option></select>
+      <label for="leaderboardMode" class="label" id="leaderboardModeLabel" style="margin:0">MODE</label>
+      <select class="account-input" id="leaderboardMode"><option>Easy</option><option>Normal</option><option>Hard</option></select>
+      <button class="pill" id="refreshLeaderboardBtn" type="button">↻ REFRESH</button>
+    </div>
     <div class="leaderboard-list" id="leaderboardList"><div class="leaderboard-empty">LOADING SCORES…</div></div>
     <div class="leaderboard-status" id="leaderboardStatus" role="status" aria-live="polite"></div>
   </section>
@@ -1186,6 +1196,18 @@ function showMultiplayerResults(playerIds) {
   const winner = standings.filter(p => p.status !== "out");
   document.getElementById("matchResultsTitle").textContent = winner.length === 1 ? (winner[0].uid === auth.currentUser?.uid ? "YOU WIN!" : winner[0].name + " WINS!") : "MATCH COMPLETE";
   document.getElementById("matchResultsSubtitle").textContent = winner.length === 1 ? "Final player standing · " + standings.length + " players" : "Final match statistics";
+  if (!isDummyMatch && activeMatchId && auth.currentUser && winner.length === 1) {
+    const matchId = activeMatchId;
+    recordMultiplayerResult(matchId, winner[0].uid).then(result => {
+      const subtitle = document.getElementById("matchResultsSubtitle");
+      if (result === "saved") subtitle.textContent += " · STATS SAVED";
+      else if (result === "already") subtitle.textContent += " · STATS ALREADY SAVED";
+      else if (result === "no-username") subtitle.textContent += " · SIGN IN WITH A USERNAME TO TRACK STATS";
+    }).catch(error => {
+      document.getElementById("matchResultsSubtitle").textContent += " · STATS NOT SAVED";
+      console.warn("Multiplayer stats were not saved:", error);
+    });
+  }
   const root = document.getElementById("matchResultsPlayers");
   root.replaceChildren();
   standings.forEach((p,index) => {
@@ -1209,6 +1231,42 @@ function showMultiplayerResults(playerIds) {
   document.getElementById("multiplayerArena").classList.remove("show");
   results.classList.add("show");
   setupRematchVote(playerIds);
+}
+async function recordMultiplayerResult(matchId, winnerUid) {
+  const user = auth?.currentUser;
+  if (!user || !db) return "no-username";
+  const usernameDocs = await getDocs(query(collection(db, "usernames"), where("uid", "==", user.uid), limit(1)));
+  if (usernameDocs.empty) return "no-username";
+  const username = usernameDocs.docs[0].id;
+  const isWin = winnerUid === user.uid;
+  const result = isWin ? "win" : "loss";
+  const statsRef = doc(db, "multiplayerStats", user.uid);
+  const matchResultRef = doc(db, "multiplayerStats", user.uid, "matches", matchId);
+  return runTransaction(db, async transaction => {
+    const resultSnap = await transaction.get(matchResultRef);
+    const statsSnap = await transaction.get(statsRef);
+    if (resultSnap.exists()) return "already";
+    const previous = statsSnap.exists() ? statsSnap.data() : { wins:0, losses:0, currentStreak:0, bestStreak:0 };
+    const currentStreak = isWin ? Number(previous.currentStreak || 0) + 1 : 0;
+    transaction.set(statsRef, {
+      uid: user.uid,
+      username,
+      wins: Number(previous.wins || 0) + (isWin ? 1 : 0),
+      losses: Number(previous.losses || 0) + (isWin ? 0 : 1),
+      currentStreak,
+      bestStreak: Math.max(Number(previous.bestStreak || 0), currentStreak),
+      lastResult: result,
+      lastMatchId: matchId,
+      updatedAt: serverTimestamp()
+    });
+    transaction.set(matchResultRef, {
+      uid: user.uid,
+      matchId,
+      result,
+      createdAt: serverTimestamp()
+    });
+    return "saved";
+  });
 }
 function setupRematchVote(playerIds) {
   const yesBtn = document.getElementById("rematchYesBtn");
@@ -1650,13 +1708,14 @@ document.getElementById("menuLeaderboards").addEventListener("click", () => {
   document.body.classList.remove("profile-open", "multiplayer-open");
   document.body.classList.add("leaderboard-open");
   if (over && !document.getElementById("multiplayerArena")?.classList.contains("show")) submitSoloScore();
-  loadSoloLeaderboard();
+  loadLeaderboard();
 });
 document.getElementById("leaderboardBackBtn").addEventListener("click", () => {
   document.body.classList.remove("leaderboard-open");
 });
-document.getElementById("refreshLeaderboardBtn").addEventListener("click", loadSoloLeaderboard);
+document.getElementById("refreshLeaderboardBtn").addEventListener("click", loadLeaderboard);
 document.getElementById("leaderboardMode").addEventListener("change", loadSoloLeaderboard);
+document.getElementById("leaderboardType").addEventListener("change", loadLeaderboard);
 document.getElementById("menuProfile").addEventListener("click", () => {
   document.body.classList.add("profile-open");
 });
@@ -1747,6 +1806,87 @@ async function loadSoloLeaderboard() {
   }
 }
 
+function loadLeaderboard() {
+  const multiplayer = document.getElementById("leaderboardType").value === "multiplayer";
+  document.getElementById("leaderboardModeLabel").hidden = multiplayer;
+  document.getElementById("leaderboardMode").hidden = multiplayer;
+  if (multiplayer) loadMultiplayerLeaderboard();
+  else loadSoloLeaderboard();
+}
+
+async function loadMultiplayerLeaderboard() {
+  const loadId = ++leaderboardLoadId;
+  const list = document.getElementById("leaderboardList");
+  const status = document.getElementById("leaderboardStatus");
+  list.replaceChildren();
+  const loading = document.createElement("div");
+  loading.className = "leaderboard-empty";
+  loading.textContent = "LOADING MULTIPLAYER STATS…";
+  list.appendChild(loading);
+  status.textContent = "";
+  if (!db) {
+    loading.textContent = "Firebase isn’t ready yet. Check your connection and refresh.";
+    return;
+  }
+  try {
+    const stats = await getDocs(query(
+      collection(db, "multiplayerStats"),
+      orderBy("wins", "desc"),
+      orderBy("bestStreak", "desc"),
+      limit(10)
+    ));
+    if (loadId !== leaderboardLoadId) return;
+    const rows = stats.docs.map(snapshot => snapshot.data())
+      .sort((a,b) => Number(b.wins || 0) - Number(a.wins || 0) || Number(b.bestStreak || 0) - Number(a.bestStreak || 0));
+    list.replaceChildren();
+    if (!rows.length) {
+      const empty = document.createElement("div");
+      empty.className = "leaderboard-empty";
+      empty.textContent = "NO MULTIPLAYER RESULTS YET · BE THE FIRST TO WIN";
+      list.appendChild(empty);
+    } else {
+      const header = document.createElement("div");
+      header.className = "leaderboard-row multiplayer header";
+      ["#", "PLAYER", "WINS", "STREAK", "BEST"].forEach(label => {
+        const cell = document.createElement("span");
+        cell.textContent = label;
+        header.appendChild(cell);
+      });
+      list.appendChild(header);
+      rows.forEach((rowData,index) => {
+        const row = document.createElement("div");
+        row.className = "leaderboard-row multiplayer";
+        const rank = document.createElement("span");
+        rank.className = "leaderboard-rank";
+        rank.textContent = String(index + 1).padStart(2, "0");
+        const name = document.createElement("span");
+        name.className = "leaderboard-name";
+        name.textContent = rowData.username || "PLAYER";
+        const wins = document.createElement("span");
+        wins.className = "leaderboard-score";
+        wins.textContent = Number(rowData.wins || 0).toLocaleString();
+        const streak = document.createElement("span");
+        streak.className = "leaderboard-streak";
+        streak.textContent = String(Number(rowData.currentStreak || 0));
+        const best = document.createElement("span");
+        best.className = "leaderboard-best";
+        best.textContent = String(Number(rowData.bestStreak || 0));
+        row.append(rank, name, wins, streak, best);
+        list.appendChild(row);
+      });
+    }
+    status.textContent = "TOP MULTIPLAYER WINS · CURRENT AND BEST STREAK";
+  } catch (error) {
+    if (loadId !== leaderboardLoadId) return;
+    list.replaceChildren();
+    const failed = document.createElement("div");
+    failed.className = "leaderboard-empty";
+    failed.textContent = "COULDN’T LOAD MULTIPLAYER STATS";
+    list.appendChild(failed);
+    status.textContent = error.message || "Check Firestore rules and try again.";
+  }
+}
+
 async function submitSoloScore() {
   if (soloScoreSaved || soloScoreSaving) return;
   if (!auth?.currentUser || !db) {
@@ -1834,12 +1974,12 @@ async function bootAuth() {
       setStatus("You're signed in. Your game session is saved on this device.");
       startMatchBrowser();
       if (over && !document.getElementById("multiplayerArena")?.classList.contains("show")) submitSoloScore();
-      if (document.body.classList.contains("leaderboard-open")) loadSoloLeaderboard();
+      if (document.body.classList.contains("leaderboard-open")) loadLeaderboard();
     } else {
       identityEl.textContent = "Not signed in";
       if (stopMatchBrowserListener) { stopMatchBrowserListener(); stopMatchBrowserListener = null; }
       startMatchBrowser();
-      if (document.body.classList.contains("leaderboard-open")) loadSoloLeaderboard();
+      if (document.body.classList.contains("leaderboard-open")) loadLeaderboard();
     }
   });
 }
