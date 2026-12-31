@@ -428,7 +428,8 @@
   .friends-list,.friend-invites { display:grid; gap:7px; margin:10px 0 14px; }
   .friend-section-title { margin-top:14px; color:var(--oeg-accent2); font-size:10px; letter-spacing:.1em; }
   .friend-card { display:flex; align-items:center; justify-content:space-between; gap:9px; padding:9px; background:#171a17; border:1px solid var(--oeg-line); }
-  .friend-identity { min-width:0; display:flex; align-items:center; gap:9px; }
+  .friend-identity { min-width:0; display:flex; align-items:center; gap:9px; padding:0; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; }
+  .friend-identity:hover .friend-details strong,.friend-identity:focus-visible .friend-details strong { color:var(--oeg-accent2); }
   .friend-identity .profile-avatar { width:38px; height:38px; border-width:2px; font-size:13px; }
   .friend-details { min-width:0; }
   .friend-details strong { display:block; overflow-wrap:anywhere; font-size:11px; }
@@ -439,6 +440,18 @@
   .friend-actions .pill { font-size:9px; }
   .friends-status { min-height:17px; color:var(--oeg-muted); font-size:10px; }
   .friends-status.error { color:#f3a49a; }
+  .friend-profile-panel { display:none; }
+  .friends-panel.profile-view #friendsContent { display:none; }
+  .friends-panel.profile-view #friendProfilePanel { display:block; }
+  .friend-profile-hero { display:flex; align-items:center; gap:14px; margin:8px 0 18px; padding:14px; background:#171a17; border:1px solid var(--oeg-line); }
+  .friend-profile-hero .profile-avatar { width:76px; height:76px; font-size:27px; }
+  .friend-profile-hero h3 { color:var(--oeg-text); font-size:clamp(18px,4vw,26px); overflow-wrap:anywhere; }
+  .friend-profile-hero div:last-child div { margin-top:5px; color:var(--oeg-muted); font-size:10px; letter-spacing:.08em; }
+  .friend-profile-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  .friend-profile-stat { padding:12px 10px; background:#171a17; border:1px solid var(--oeg-line); }
+  .friend-profile-stat span { display:block; color:var(--oeg-muted); font-size:9px; font-weight:800; letter-spacing:.08em; }
+  .friend-profile-stat strong { display:block; margin-top:5px; color:var(--oeg-text); font-size:clamp(16px,4vw,22px); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  @media(max-width:480px) { .friend-profile-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   .menu-home-btn { margin-bottom: 8px; }
   .match-browser { margin-top:18px; padding:14px; background:#151815; border:1px solid var(--oeg-line); border-radius:4px; }
   .match-browser-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
@@ -625,6 +638,7 @@ canvas#board { border-radius:0!important; }
   <section class="friends-panel" id="friendsPanel" aria-label="Friends">
     <button class="pill menu-home-btn" id="friendsBackBtn" type="button">← MAIN MENU</button>
     <div class="friends-heading"><h2>FRIENDS</h2><p>Find players, see who’s around, and invite them to your match.</p></div>
+    <div id="friendsContent">
     <div class="friend-add-row">
       <input class="account-input" id="friendSearchInput" type="text" maxlength="24" autocomplete="off" placeholder="Display name or username" aria-label="Find a player">
       <button class="pill active" id="findFriendBtn" type="button">FIND</button>
@@ -638,6 +652,16 @@ canvas#board { border-radius:0!important; }
     <div class="friend-section-title">MATCH INVITES</div>
     <div class="friend-invites" id="matchInvitesList"></div>
     <div class="friends-status" id="friendsStatus" role="status" aria-live="polite"></div>
+    </div>
+    <section class="friend-profile-panel" id="friendProfilePanel" aria-label="Player profile">
+      <button class="pill menu-home-btn" id="friendProfileBackBtn" type="button">← BACK TO FRIENDS</button>
+      <div class="friend-profile-hero">
+        <div class="profile-avatar" id="friendProfileAvatar">P</div>
+        <div><h3 id="friendProfileName">PLAYER</h3><div id="friendProfilePresence">PLAYER PROFILE</div></div>
+      </div>
+      <div class="friend-profile-stats" id="friendProfileStats"></div>
+      <div class="friends-status" id="friendProfileStatus" role="status" aria-live="polite"></div>
+    </section>
   </section>
   <section class="multiplayer-panel" id="multiplayerPanel" aria-label="Multiplayer lobby">
     <button class="pill menu-home-btn" id="lobbyBackBtn" type="button">← MAIN MENU</button>
@@ -1850,6 +1874,7 @@ let currentProfile = { displayName: "", avatarDataUrl: "", ringColor: "#61d095" 
 let profileHeartbeatTimer = null;
 let friendsRefreshTimer = null;
 let friendsLoadId = 0;
+let playerProfileLoadId = 0;
 
 function renderProfileAvatar(element, profile = {}, displayName = "PLAYER") {
   if (!element) return;
@@ -2026,8 +2051,10 @@ function setFriendStatus(element, message, isError = false) {
 function makeFriendCard(profile, uid, subtitle, actions = []) {
   const card = document.createElement("div");
   card.className = "friend-card";
-  const identity = document.createElement("div");
+  const identity = document.createElement("button");
   identity.className = "friend-identity";
+  identity.type = "button";
+  identity.setAttribute("aria-label", "Open " + profileLabel(profile, "player") + " profile");
   const avatar = document.createElement("div");
   avatar.className = "profile-avatar";
   const name = profileLabel(profile, "PLAYER");
@@ -2040,6 +2067,11 @@ function makeFriendCard(profile, uid, subtitle, actions = []) {
   detail.textContent = subtitle;
   details.append(heading, detail);
   identity.append(avatar, details);
+  identity.addEventListener("click", () => openPlayerProfile(uid, profile));
+  card.addEventListener("click", event => {
+    if (event.target.closest(".friend-actions, .friend-identity")) return;
+    openPlayerProfile(uid, profile);
+  });
   card.appendChild(identity);
   if (actions.length) {
     const actionGroup = document.createElement("div");
@@ -2061,6 +2093,98 @@ function makeFriendCard(profile, uid, subtitle, actions = []) {
 function playerIsOnline(profile) {
   const seenAt = profile.lastSeenAt?.toMillis?.();
   return Number.isFinite(seenAt) && Date.now() - seenAt < 90000;
+}
+
+function addProfileStat(root, label, value) {
+  const tile = document.createElement("div");
+  tile.className = "friend-profile-stat";
+  const title = document.createElement("span");
+  title.textContent = label;
+  const result = document.createElement("strong");
+  result.textContent = String(value);
+  tile.append(title, result);
+  root.appendChild(tile);
+}
+
+async function openPlayerProfile(uid, fallbackProfile = {}) {
+  const loadId = ++playerProfileLoadId;
+  const panel = document.getElementById("friendsPanel");
+  const avatar = document.getElementById("friendProfileAvatar");
+  const name = document.getElementById("friendProfileName");
+  const presence = document.getElementById("friendProfilePresence");
+  const statsRoot = document.getElementById("friendProfileStats");
+  const status = document.getElementById("friendProfileStatus");
+  panel.classList.add("profile-view");
+  statsRoot.replaceChildren();
+  status.classList.remove("error");
+  status.textContent = "Loading player stats…";
+  name.textContent = profileLabel(fallbackProfile, "PLAYER");
+  renderProfileAvatar(avatar, fallbackProfile, name.textContent);
+  try {
+    const [profileSnap, statsSnap, scoreSnaps] = await Promise.all([
+      getDoc(doc(db, "profiles", uid)),
+      getDoc(doc(db, "multiplayerStats", uid)),
+      getDocs(query(collection(db, "scores"), where("uid", "==", uid)))
+    ]);
+    const profile = profileSnap.exists() ? profileSnap.data() : fallbackProfile;
+    const multiplayerStats = statsSnap.exists() ? statsSnap.data() : {};
+    const displayName = profileLabel(profile, profileLabel(fallbackProfile, "PLAYER"));
+    name.textContent = displayName;
+    renderProfileAvatar(avatar, profile, displayName);
+    presence.textContent = playerIsOnline(profile) ? "ONLINE NOW" : "PLAYER PROFILE";
+    presence.classList.toggle("friend-online", playerIsOnline(profile));
+    presence.classList.toggle("friend-offline", !playerIsOnline(profile));
+    if (loadId !== playerProfileLoadId) return;
+
+    const wins = Number(multiplayerStats.wins || 0);
+    const losses = Number(multiplayerStats.losses || 0);
+    const games = wins + losses;
+    const rate = games ? Math.round(wins / games * 100) + "%" : "—";
+    let multiplayerPlace = "UNRANKED";
+    if (statsSnap.exists()) {
+      const rankedStats = await getDocs(query(
+        collection(db, "multiplayerStats"),
+        orderBy("wins", "desc"),
+        orderBy("bestStreak", "desc"),
+        limit(1000)
+      ));
+      const place = rankedStats.docs.findIndex(snapshot => snapshot.id === uid);
+      multiplayerPlace = place >= 0 ? "#" + (place + 1) : rankedStats.size >= 1000 ? "1000+" : "UNRANKED";
+    }
+
+    const soloScores = scoreSnaps.docs.map(snapshot => ({ id: snapshot.id, ...snapshot.data() }))
+      .sort((a, b) => Number(b.score || 0) - Number(a.score || 0) || Number(a.timeMs || 0) - Number(b.timeMs || 0));
+    let bestSolo = "NO SCORES YET";
+    let soloPlace = "UNRANKED";
+    if (soloScores.length) {
+      const best = soloScores[0];
+      bestSolo = Number(best.score || 0).toLocaleString() + " · " + (best.mode || "SOLO");
+      const modeScores = await getDocs(query(
+        collection(db, "scores"),
+        where("mode", "==", best.mode),
+        orderBy("score", "desc"),
+        limit(1000)
+      ));
+      const place = modeScores.docs.findIndex(snapshot => snapshot.id === best.id);
+      soloPlace = place >= 0 ? "#" + (place + 1) : modeScores.size >= 1000 ? "1000+" : "UNRANKED";
+    }
+    if (loadId !== playerProfileLoadId) return;
+    statsRoot.replaceChildren();
+    addProfileStat(statsRoot, "MULTIPLAYER PLACE", multiplayerPlace);
+    addProfileStat(statsRoot, "WINS", wins.toLocaleString());
+    addProfileStat(statsRoot, "LOSSES", losses.toLocaleString());
+    addProfileStat(statsRoot, "MATCHES", games.toLocaleString());
+    addProfileStat(statsRoot, "WIN RATE", rate);
+    addProfileStat(statsRoot, "CURRENT STREAK", Number(multiplayerStats.currentStreak || 0).toLocaleString());
+    addProfileStat(statsRoot, "BEST STREAK", Number(multiplayerStats.bestStreak || 0).toLocaleString());
+    addProfileStat(statsRoot, "BEST SOLO SCORE", bestSolo);
+    addProfileStat(statsRoot, "SOLO PLACE", soloPlace);
+    addProfileStat(statsRoot, "LEVEL", "COMING SOON");
+    status.textContent = "PLAYER STATS · SCORES AND RANKS UPDATE FROM THE LIVE LEADERBOARDS.";
+  } catch (error) {
+    if (loadId !== playerProfileLoadId) return;
+    setFriendStatus(status, "Couldn’t load player stats: " + error.message, true);
+  }
 }
 
 async function sendFriendRequest(targetUid) {
@@ -2265,6 +2389,10 @@ document.getElementById("menuFriends").addEventListener("click", () => {
 document.getElementById("friendsBackBtn").addEventListener("click", () => {
   document.body.classList.remove("friends-open");
   if (friendsRefreshTimer) { clearInterval(friendsRefreshTimer); friendsRefreshTimer = null; }
+});
+document.getElementById("friendProfileBackBtn").addEventListener("click", () => {
+  playerProfileLoadId++;
+  document.getElementById("friendsPanel").classList.remove("profile-view");
 });
 document.getElementById("findFriendBtn").addEventListener("click", searchFriends);
 friendSearchInput.addEventListener("keydown", event => { if (event.key === "Enter") searchFriends(); });
