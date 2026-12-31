@@ -22,37 +22,50 @@ service cloud.firestore {
 
     match /profiles/{playerUid} {
       allow read: if true;
-      allow create: if signedIn()
-        && request.auth.uid == playerUid
-        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt'])
-        && request.resource.data.keys().hasAll(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt'])
-        && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() >= 1
-        && request.resource.data.displayName.size() <= 24
-        && request.resource.data.avatarDataUrl is string
-        && request.resource.data.avatarDataUrl.size() <= 400000
-        && request.resource.data.ringColor is string
-        && request.resource.data.ringColor.matches('^#[0-9a-fA-F]{6}$')
-        && request.resource.data.updatedAt == request.time
-        && request.resource.data.lastSeenAt == request.time;
-      allow update: if signedIn()
-        && request.auth.uid == playerUid
-        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt'])
-        && request.resource.data.keys().hasAll(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt'])
-        && request.resource.data.displayName is string
-        && request.resource.data.displayName.size() >= 1
-        && request.resource.data.displayName.size() <= 24
-        && request.resource.data.avatarDataUrl is string
-        && request.resource.data.avatarDataUrl.size() <= 400000
-        && request.resource.data.ringColor is string
-        && request.resource.data.ringColor.matches('^#[0-9a-fA-F]{6}$')
-        && request.resource.data.lastSeenAt is timestamp
-        && request.resource.data.updatedAt is timestamp
-        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt'])
+      allow create: if signedIn() && request.auth.uid == playerUid
+        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt'])
+        && request.resource.data.keys().hasAll(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt'])
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 24
+        && request.resource.data.avatarDataUrl is string && request.resource.data.avatarDataUrl.size() <= 400000
+        && request.resource.data.ringColor is string && request.resource.data.ringColor.matches('^#[0-9a-fA-F]{6}$')
+        && request.resource.data.xp == 0 && request.resource.data.level == 1 && request.resource.data.lastXpAwardId == ''
+        && request.resource.data.updatedAt == request.time && request.resource.data.lastSeenAt == request.time;
+      allow update: if signedIn() && request.auth.uid == playerUid
+        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt'])
+        && request.resource.data.keys().hasAll(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt'])
+        && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 24
+        && request.resource.data.avatarDataUrl is string && request.resource.data.avatarDataUrl.size() <= 400000
+        && request.resource.data.ringColor is string && request.resource.data.ringColor.matches('^#[0-9a-fA-F]{6}$')
+        && request.resource.data.xp is int && request.resource.data.level is int
+        && request.resource.data.lastSeenAt is timestamp && request.resource.data.updatedAt is timestamp
+        && (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt'])
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt'])
-            && request.resource.data.updatedAt == request.time
-            && request.resource.data.lastSeenAt == request.time));
+            && request.resource.data.updatedAt == request.time && request.resource.data.lastSeenAt == request.time)
+          || (!('xp' in resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt'])
+            && request.resource.data.xp == 0 && request.resource.data.level == 1 && request.resource.data.lastXpAwardId == ''
+            && request.resource.data.updatedAt == request.time && request.resource.data.lastSeenAt == request.time)
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt'])
+            && request.resource.data.xp >= resource.data.xp && request.resource.data.level >= resource.data.level
+            && request.resource.data.updatedAt == request.time && request.resource.data.lastSeenAt == request.time
+            && request.resource.data.lastXpAwardId is string
+            && existsAfter(/databases/$(database)/documents/profiles/$(playerUid)/xpAwards/$(request.resource.data.lastXpAwardId))
+            && getAfter(/databases/$(database)/documents/profiles/$(playerUid)/xpAwards/$(request.resource.data.lastXpAwardId)).data.uid == playerUid
+            && request.resource.data.xp == resource.data.xp + getAfter(/databases/$(database)/documents/profiles/$(playerUid)/xpAwards/$(request.resource.data.lastXpAwardId)).data.xp)
+        );
       allow delete: if false;
+      match /xpAwards/{awardId} {
+        allow read: if signedIn() && request.auth.uid == playerUid;
+        allow create: if signedIn() && request.auth.uid == playerUid
+          && request.resource.data.keys().hasOnly(['uid', 'xp', 'score', 'multiplier', 'createdAt'])
+          && request.resource.data.uid == playerUid
+          && request.resource.data.xp is int && request.resource.data.xp >= 0 && request.resource.data.xp <= 10000000
+          && request.resource.data.score is int && request.resource.data.score >= 0
+          && request.resource.data.multiplier is number && request.resource.data.multiplier >= 1 && request.resource.data.multiplier <= 2
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
     }
 
     match /friendRequests/{requestId} {
