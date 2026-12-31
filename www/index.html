@@ -358,8 +358,6 @@
   .join-row { display:flex; gap:8px; }
   .join-row input { flex:1; text-transform:uppercase; letter-spacing:.18em; }
   .lobby-room { margin-top:18px; padding:16px; border:1px solid #24518d; border-radius:12px; background:#050d1c; text-align:center; }
-  .room-code-display { color:#8da9d0; font-size:11px; letter-spacing:.12em; }
-  .room-code-display strong { display:block; color:#67e8f9; font-size:30px; letter-spacing:.25em; margin:6px; }
   .player-slots { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:14px 0; }
   .player-slot { padding:12px 8px; border:1px solid #1e427d; border-radius:8px; color:#c5d8f5; font-size:12px; }
   .player-slot.ready { border-color:#22c55e; color:#86efac; }
@@ -396,8 +394,12 @@
   .match-browser-head strong { display:block; color:var(--oeg-accent2); font-size:13px; letter-spacing:.1em; }
   .match-browser-head span { display:block; color:var(--oeg-muted); font-size:9px; letter-spacing:.12em; margin-top:3px; }
   .match-browser-list { display:grid; gap:7px; }
-  .match-browser-card { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px; background:#20251f; border:1px solid var(--oeg-line); border-left:3px solid #697263; }
+  .match-browser-card { position:relative; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:30px 11px 11px; background:#20251f; border:1px solid var(--oeg-line); border-left:3px solid #697263; }
   .match-browser-info { min-width:0; }
+  .lobby-countdown { position:absolute; top:7px; left:10px; color:#b9e7c4; font:800 12px/1 ui-monospace,monospace; letter-spacing:.08em; font-variant-numeric:tabular-nums; }
+  .lobby-room { position:relative; padding-top:34px; }
+  .lobby-room .lobby-countdown { top:13px; left:16px; }
+  .test-lobby-timer { margin-left:8px; }
   .match-browser-title { color:var(--oeg-text); font-size:12px; font-weight:900; letter-spacing:.06em; }
   .match-browser-meta { color:var(--oeg-muted); font-size:10px; margin-top:4px; }
   .match-browser-card button { flex:0 0 auto; }
@@ -592,12 +594,13 @@ canvas#board { border-radius:0!important; }
       </section>
     </div>
     <div class="lobby-room" id="lobbyRoom" hidden>
-      <div class="room-code-display">ROOM CODE <strong id="roomCodeDisplay">------</strong></div>
+      <div class="lobby-countdown" id="activeLobbyCountdown" data-lobby-countdown aria-label="5:00">5:00</div>
       <p id="lobbyRoomStatus">Waiting for players…</p>
       <div class="player-slots" id="playerSlots"></div>
       <button class="pill" id="readyBtn" type="button">READY UP</button>
+      <button class="pill test-lobby-timer" id="testLobbyTimerBtn" type="button" hidden>SET TIMER TO 5 SECONDS</button>
       <div class="lobby-expiry" id="lobbyExpiry" hidden>
-        <p id="lobbyExpiryText">No one has joined in five minutes. Keep this lobby open?</p>
+        <p id="lobbyExpiryText">Lobby timer expired. Keep this lobby open?</p>
         <button class="pill active" id="keepLobbyBtn" type="button">YES · KEEP LOBBY OPEN</button>
       </div>
     </div>
@@ -792,6 +795,9 @@ let processedAttackIds = new Set();
 let lobbyExpiryTimer = null;
 let lobbyExpiryInterval = null;
 const lobbyCleanupInFlight = new Set();
+let lobbyCountdownInterval = null;
+let observedWaitingMatches = [];
+const LOBBY_CLOSE_GRACE_MS = 6000;
 let attackCooldownUntil = 0;
 let isDummyMatch = false;
 let dummyBots = [];
@@ -806,14 +812,33 @@ function lobbyMessage(message, isError = false) {
   el.textContent = message;
   el.style.color = isError ? "#fca5a5" : "#93c5fd";
 }
-function makeRoomCode() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "";
-  for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
-  return code;
-}
 function matchActivityMs(match) {
   return match.lastJoinAt?.toMillis?.() || match.createdAt?.toMillis?.() || 0;
+}
+function lobbyTimerDurationMs(match) {
+  return Number(match.lobbyTimeoutMs) === 5000 ? 5000 : 300000;
+}
+function updateLobbyCountdowns() {
+  document.querySelectorAll("[data-lobby-countdown]").forEach(timer => {
+    const startMs = Number(timer.dataset.activityMs || 0);
+    const durationMs = Number(timer.dataset.durationMs || 300000);
+    const totalSeconds = Math.max(0, Math.ceil((startMs + durationMs - Date.now()) / 1000));
+    const label = Math.floor(totalSeconds / 60) + ":" + String(totalSeconds % 60).padStart(2, "0");
+    timer.textContent = label;
+    timer.setAttribute("aria-label", label);
+  });
+  const now = Date.now();
+  observedWaitingMatches.forEach(match => {
+    const activityMs = matchActivityMs(match);
+    if (activityMs && now - activityMs >= lobbyTimerDurationMs(match) + LOBBY_CLOSE_GRACE_MS) {
+      closeExpiredLobby(match.id, activityMs);
+    }
+  });
+}
+function startLobbyCountdownClock() {
+  if (lobbyCountdownInterval) return;
+  updateLobbyCountdowns();
+  lobbyCountdownInterval = setInterval(updateLobbyCountdowns, 1000);
 }
 async function closeExpiredLobby(matchId, expectedActivityMs) {
   if (!matchId || lobbyCleanupInFlight.has(matchId)) return;
@@ -825,14 +850,15 @@ async function closeExpiredLobby(matchId, expectedActivityMs) {
       if (!snap.exists()) return false;
       const data = snap.data();
       const activityMs = matchActivityMs(data);
-      if (data.status !== "waiting" || activityMs !== expectedActivityMs || Date.now() - activityMs < 305000) return false;
+      if (data.status !== "waiting" || activityMs !== expectedActivityMs ||
+          Date.now() - activityMs < lobbyTimerDurationMs(data) + LOBBY_CLOSE_GRACE_MS) return false;
       transaction.delete(roomRef);
       return true;
     });
     if (closed && activeMatchId === matchId) {
       clearLobbyExpiry();
       document.getElementById("lobbyRoom").hidden = true;
-      lobbyMessage("Lobby closed after five minutes without a new player.");
+      lobbyMessage("Lobby closed because its timer ran out.");
       if (stopMatchListener) { stopMatchListener(); stopMatchListener = null; }
       activeMatchId = null;
       activeMatch = null;
@@ -852,7 +878,7 @@ function maybeShowLobbyExpiry(match) {
   if (match.status !== "waiting" || auth.currentUser?.uid !== match.hostUid) { clearLobbyExpiry(); return; }
   const activityMs = matchActivityMs(match);
   if (!activityMs) return;
-  const remaining = 300000 - (Date.now() - activityMs);
+  const remaining = lobbyTimerDurationMs(match) - (Date.now() - activityMs);
   if (remaining > 0) {
     if (lobbyExpiryTimer) clearTimeout(lobbyExpiryTimer);
     lobbyExpiryTimer = setTimeout(() => maybeShowLobbyExpiry(activeMatch || match), remaining);
@@ -865,13 +891,13 @@ function maybeShowLobbyExpiry(match) {
     prompt.hidden = false;
     keep.disabled = false;
     let seconds = 5;
-    text.textContent = "No one has joined in five minutes. Keep this lobby open? Closing in " + seconds + " seconds.";
+    text.textContent = "Lobby timer expired. Keep this lobby open? Closing in " + seconds + " seconds.";
     keep.onclick = async () => {
       keep.disabled = true;
       try {
         await updateDoc(doc(db, "matches", activeMatchId), { lastJoinAt: serverTimestamp() });
         clearLobbyExpiry();
-        lobbyMessage("Lobby kept open for another five minutes.");
+        lobbyMessage("Lobby timer reset.");
       } catch (error) {
         keep.disabled = false;
         lobbyMessage("Could not keep lobby open: " + error.message, true);
@@ -879,7 +905,7 @@ function maybeShowLobbyExpiry(match) {
     };
     lobbyExpiryInterval = setInterval(() => {
       seconds--;
-      if (seconds > 0) text.textContent = "No one has joined in five minutes. Keep this lobby open? Closing in " + seconds + " seconds.";
+      if (seconds > 0) text.textContent = "Lobby timer expired. Keep this lobby open? Closing in " + seconds + " seconds.";
     }, 1000);
     lobbyExpiryTimer = setTimeout(() => closeExpiredLobby(activeMatchId, activityMs), 5100);
   }
@@ -890,14 +916,15 @@ function renderMatchBrowser(snapshot) {
   const status = document.getElementById("matchBrowserStatus");
   if (!root || !count || !status) return;
   const allMatches = snapshot.docs.map(item => ({ id:item.id, ...item.data() }));
+  observedWaitingMatches = allMatches.filter(match => match.status === "waiting");
   const matches = allMatches
     .filter(match => match.status === "waiting" &&
       Array.isArray(match.players) && match.players.length < Number(match.maxPlayers || 0) &&
-      Date.now() - matchActivityMs(match) < 305000)
+      Date.now() - matchActivityMs(match) < lobbyTimerDurationMs(match) + LOBBY_CLOSE_GRACE_MS)
     .sort((a,b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
   allMatches.forEach(match => {
     const activityMs = matchActivityMs(match);
-    if (match.status === "waiting" && activityMs && Date.now() - activityMs >= 305000) closeExpiredLobby(match.id, activityMs);
+    if (match.status === "waiting" && activityMs && Date.now() - activityMs >= lobbyTimerDurationMs(match) + LOBBY_CLOSE_GRACE_MS) closeExpiredLobby(match.id, activityMs);
   });
   count.textContent = matches.length + (matches.length === 1 ? " OPEN LOBBY" : " OPEN LOBBIES");
   root.replaceChildren();
@@ -920,11 +947,15 @@ function renderMatchBrowser(snapshot) {
     const title = document.createElement("div");
     title.className = "match-browser-title";
     title.textContent = (match.mode || "NORMAL").toUpperCase() + "  /  " + (match.format || (maxPlayers + "P")).toUpperCase();
+    const timer = document.createElement("div");
+    timer.className = "lobby-countdown";
+    timer.dataset.lobbyCountdown = "";
+    timer.dataset.activityMs = String(matchActivityMs(match));
+    timer.dataset.durationMs = String(lobbyTimerDurationMs(match));
     const meta = document.createElement("div");
     meta.className = "match-browser-meta";
     meta.textContent = players.length + " / " + maxPlayers + " PLAYERS  ·  " +
-      (match.hostUid === auth.currentUser?.uid ? "HOSTED BY YOU" : "OPEN MATCH") +
-      (match.code ? "  ·  " + match.code : "");
+      (match.hostUid === auth.currentUser?.uid ? "HOSTED BY YOU" : "OPEN MATCH");
     info.append(title, meta);
     const join = document.createElement("button");
     join.className = "pill active";
@@ -932,9 +963,11 @@ function renderMatchBrowser(snapshot) {
     join.textContent = alreadyIn ? "YOUR ROOM" : "JOIN";
     join.disabled = alreadyIn || Boolean(activeMatchId && activeMatchId !== match.id);
     join.addEventListener("click", () => joinMatchById(match.id));
-    card.append(info, join);
+    card.append(timer, info, join);
     root.appendChild(card);
   }
+  startLobbyCountdownClock();
+  updateLobbyCountdowns();
   status.textContent = "LIVE · Match list updates automatically.";
 }
 function startMatchBrowser() {
@@ -977,7 +1010,11 @@ async function joinMatchById(matchId) {
 function showMatch(match) {
   activeMatch = match;
   document.getElementById("lobbyRoom").hidden = false;
-  document.getElementById("roomCodeDisplay").textContent = match.code;
+  const activeTimer = document.getElementById("activeLobbyCountdown");
+  activeTimer.dataset.activityMs = String(matchActivityMs(match));
+  activeTimer.dataset.durationMs = String(lobbyTimerDurationMs(match));
+  startLobbyCountdownClock();
+  document.getElementById("testLobbyTimerBtn").hidden = match.status !== "waiting" || auth.currentUser?.uid !== match.hostUid;
   const slots = document.getElementById("playerSlots");
   slots.replaceChildren();
   for (let i = 0; i < match.maxPlayers; i++) {
@@ -1217,9 +1254,7 @@ async function startApprovedRematch(playerIds) {
   const oldMatch = activeMatch;
   if (!oldMatchId || !oldMatch || isDummyMatch || auth.currentUser?.uid !== oldMatch.hostUid) return;
   const nextRef = doc(collection(db, "matches"));
-  const nextCode = makeRoomCode();
   await setDoc(nextRef, {
-    code: nextCode,
     hostUid: oldMatch.hostUid,
     mode: oldMatch.mode,
     format: oldMatch.format,
@@ -1523,24 +1558,18 @@ document.getElementById("createMatchBtn").addEventListener("click", async () => 
   try {
     const format = document.getElementById("lobbyFormat").value;
     const maxPlayers = format === "4v4" ? 8 : Number(format);
-    let code = makeRoomCode();
-    for (let tries = 0; tries < 5; tries++) {
-      const exists = await getDocs(query(collection(db, "matches"), where("code", "==", code)));
-      if (exists.empty) break;
-      code = makeRoomCode();
-    }
     const user = auth.currentUser;
     const room = await (async () => {
       const ref = doc(collection(db, "matches"));
       await setDoc(ref, {
-        code, hostUid: user.uid, mode: document.getElementById("lobbyMode").value,
+        hostUid: user.uid, mode: document.getElementById("lobbyMode").value,
         format, maxPlayers, players: [user.uid], readyPlayers: [],
         status: "waiting", createdAt: serverTimestamp(), lastJoinAt: serverTimestamp()
       });
       return ref;
     })();
     watchMatch(room.id);
-    lobbyMessage("Room created. Share the code with your players.");
+    lobbyMessage("Lobby created. Waiting for players to join.");
   } catch (error) {
     lobbyMessage("Create failed: " + error.message, true);
   } finally { btn.disabled = false; }
@@ -1556,6 +1585,20 @@ document.getElementById("readyBtn").addEventListener("click", async () => {
       readyPlayers: ready ? arrayRemove(auth.currentUser.uid) : arrayUnion(auth.currentUser.uid)
     });
   } catch (error) { lobbyMessage("Ready update failed: " + error.message, true); }
+});
+document.getElementById("testLobbyTimerBtn").addEventListener("click", async event => {
+  if (!activeMatchId || !activeMatch || !auth?.currentUser || auth.currentUser.uid !== activeMatch.hostUid) return;
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await updateDoc(doc(db, "matches", activeMatchId), {
+      lobbyTimeoutMs: 5000,
+      lastJoinAt: serverTimestamp()
+    });
+    lobbyMessage("Lobby timer set to five seconds.");
+  } catch (error) {
+    lobbyMessage("Could not set the five-second timer: " + error.message, true);
+  } finally { button.disabled = false; }
 });
 document.getElementById("lobbyBackBtn").addEventListener("click", () => {
   document.body.classList.remove("multiplayer-open");

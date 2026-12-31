@@ -42,10 +42,9 @@ service cloud.firestore {
 
     function validMatchData(data) {
       return data.keys().hasAll([
-          'code', 'hostUid', 'mode', 'format', 'maxPlayers', 'players',
+          'hostUid', 'mode', 'format', 'maxPlayers', 'players',
           'readyPlayers', 'status', 'createdAt', 'lastJoinAt'
         ])
-        && data.code is string
         && data.hostUid is string
         && data.mode in ['Easy', 'Normal', 'Hard']
         && data.format in ['2', '4', '4v4']
@@ -63,6 +62,15 @@ service cloud.firestore {
 
     function isMatchMember() {
       return signedIn() && request.auth.uid in resource.data.players;
+    }
+
+    function matchActivity(data) {
+      return ('lastJoinAt' in data && data.lastJoinAt is timestamp)
+        ? data.lastJoinAt : data.createdAt;
+    }
+
+    function isShortLobbyTimer(data) {
+      return 'lobbyTimeoutMs' in data && data.lobbyTimeoutMs == 5000;
     }
 
     match /matches/{matchId} {
@@ -83,6 +91,11 @@ service cloud.firestore {
           && request.auth.uid == resource.data.hostUid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastJoinAt'])
           && request.resource.data.lastJoinAt == request.time)
+        || (resource.data.status == 'waiting'
+          && request.auth.uid == resource.data.hostUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastJoinAt', 'lobbyTimeoutMs'])
+          && request.resource.data.lastJoinAt == request.time
+          && request.resource.data.lobbyTimeoutMs == 5000)
         || (resource.data.status == 'waiting'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'lastJoinAt'])
           && request.resource.data.players.size() == resource.data.players.size() + 1
@@ -119,8 +132,10 @@ service cloud.firestore {
 
       allow delete: if signedIn()
         && resource.data.status == 'waiting'
-        && (('lastJoinAt' in resource.data && resource.data.lastJoinAt is timestamp)
-          ? resource.data.lastJoinAt : resource.data.createdAt) <= request.time - duration.value(305, 's');
+        && ((isShortLobbyTimer(resource.data)
+          && matchActivity(resource.data) <= request.time - duration.value(11, 's'))
+          || (!isShortLobbyTimer(resource.data)
+            && matchActivity(resource.data) <= request.time - duration.value(306, 's')));
 
       match /boards/{playerUid} {
         allow read: if signedIn();
