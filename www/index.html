@@ -962,9 +962,14 @@ function renderMatchBrowser(snapshot) {
     const join = document.createElement("button");
     join.className = "pill active";
     join.type = "button";
-    join.textContent = alreadyIn ? "YOUR ROOM" : "JOIN";
-    join.disabled = alreadyIn || Boolean(activeMatchId && activeMatchId !== match.id);
-    join.addEventListener("click", () => joinMatchById(match.id));
+    join.textContent = alreadyIn ? "OPEN ROOM" : "JOIN";
+    join.disabled = Boolean(activeMatchId && activeMatchId !== match.id);
+    join.addEventListener("click", () => {
+      if (!alreadyIn) return joinMatchById(match.id);
+      watchMatch(match.id, () => {
+        document.getElementById("lobbyRoom").scrollIntoView({ behavior:"smooth", block:"nearest" });
+      });
+    });
     card.append(timer, info, join);
     root.appendChild(card);
   }
@@ -1061,7 +1066,7 @@ function showMatch(match) {
       .catch(error => lobbyMessage("Could not start countdown: " + error.message, true));
   }
 }
-function watchMatch(matchId) {
+function watchMatch(matchId, onRoomShown = null) {
   if (stopRematchListener) { stopRematchListener(); stopRematchListener = null; }
   myRematchVote = null;
   if (stopMatchListener) stopMatchListener();
@@ -1072,6 +1077,7 @@ function watchMatch(matchId) {
   countdownStartedFor = null;
   startedMatchId = null;
   latestBoards = {};
+  let openCallback = onRoomShown;
   stopMatchListener = onSnapshot(doc(db, "matches", matchId), snap => {
     if (!snap.exists()) {
       if (activeMatchId === matchId) { clearLobbyExpiry(); document.getElementById("lobbyRoom").hidden = true; activeMatchId = null; activeMatch = null; }
@@ -1084,6 +1090,11 @@ function watchMatch(matchId) {
       return;
     }
     showMatch(matchData);
+    if (openCallback) {
+      const callback = openCallback;
+      openCallback = null;
+      callback();
+    }
   }, error => lobbyMessage("Room connection failed: " + error.message, true));
 }
 
