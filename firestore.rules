@@ -105,6 +105,17 @@ service cloud.firestore {
           && request.resource.data.lastJoinAt == request.time)
         || (resource.data.status == 'waiting'
           && isMatchMember()
+          && request.auth.uid != resource.data.hostUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'readyPlayers'])
+          && request.resource.data.players.size() == resource.data.players.size() - 1
+          && resource.data.players.toSet().difference(request.resource.data.players.toSet()).hasOnly([request.auth.uid])
+          && request.resource.data.players.toSet().difference(resource.data.players.toSet()).size() == 0
+          && !(request.auth.uid in request.resource.data.players)
+          && request.resource.data.readyPlayers is list
+          && resource.data.readyPlayers.toSet().difference(request.resource.data.readyPlayers.toSet()).hasOnly([request.auth.uid])
+          && request.resource.data.readyPlayers.toSet().difference(resource.data.readyPlayers.toSet()).size() == 0)
+        || (resource.data.status == 'waiting'
+          && isMatchMember()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readyPlayers'])
           && request.resource.data.readyPlayers is list
           && ((request.auth.uid in request.resource.data.readyPlayers
@@ -132,7 +143,8 @@ service cloud.firestore {
 
       allow delete: if signedIn()
         && resource.data.status == 'waiting'
-        && ((isShortLobbyTimer(resource.data)
+        && (request.auth.uid == resource.data.hostUid
+          || (isShortLobbyTimer(resource.data)
           && matchActivity(resource.data) <= request.time - duration.value(11, 's'))
           || (!isShortLobbyTimer(resource.data)
             && matchActivity(resource.data) <= request.time - duration.value(306, 's')));

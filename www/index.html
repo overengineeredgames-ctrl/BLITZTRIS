@@ -361,6 +361,7 @@
   .player-slots { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:14px 0; }
   .player-slot { padding:12px 8px; border:1px solid #1e427d; border-radius:8px; color:#c5d8f5; font-size:12px; }
   .player-slot.ready { border-color:#22c55e; color:#86efac; }
+  .lobby-room-controls { display:flex; justify-content:center; gap:8px; flex-wrap:wrap; margin-top:14px; }
   .lobby-expiry { margin:14px 0 0; padding:14px; border:1px solid #f59e0b; border-radius:10px; background:#211807; color:#fde68a; }
   .lobby-expiry p { margin:0 0 10px; }
   .menu-profile-panel { display:none; width:100%; max-width:780px; background:#081120; border:1px solid #173463; border-radius:12px; padding:12px; }
@@ -596,7 +597,10 @@ canvas#board { border-radius:0!important; }
       <div class="lobby-countdown" id="activeLobbyCountdown" data-lobby-countdown aria-label="5:00">5:00</div>
       <p id="lobbyRoomStatus">Waiting for players…</p>
       <div class="player-slots" id="playerSlots"></div>
-      <button class="pill" id="readyBtn" type="button">READY UP</button>
+      <div class="lobby-room-controls">
+        <button class="pill" id="readyBtn" type="button">READY UP</button>
+        <button class="pill" id="cancelMatchBtn" type="button">CANCEL MATCH</button>
+      </div>
       <div class="lobby-expiry" id="lobbyExpiry" hidden>
         <p id="lobbyExpiryText">Lobby timer expired. Keep this lobby open?</p>
         <button class="pill active" id="keepLobbyBtn" type="button">YES · KEEP LOBBY OPEN</button>
@@ -1025,6 +1029,9 @@ function showMatch(match) {
   const meReady = match.readyPlayers.includes(auth.currentUser?.uid);
   document.getElementById("readyBtn").textContent = meReady ? "CANCEL READY" : "READY UP";
   document.getElementById("readyBtn").disabled = match.status !== "waiting";
+  const cancelBtn = document.getElementById("cancelMatchBtn");
+  cancelBtn.hidden = match.status !== "waiting";
+  cancelBtn.textContent = auth.currentUser?.uid === match.hostUid ? "CANCEL MATCH" : "LEAVE MATCH";
   maybeShowLobbyExpiry(match);
   if (match.status === "countdown") {
     const seconds = Math.max(0, Math.ceil((match.countdownEndsAt - Date.now()) / 1000));
@@ -1582,6 +1589,45 @@ document.getElementById("readyBtn").addEventListener("click", async () => {
       readyPlayers: ready ? arrayRemove(auth.currentUser.uid) : arrayUnion(auth.currentUser.uid)
     });
   } catch (error) { lobbyMessage("Ready update failed: " + error.message, true); }
+});
+document.getElementById("cancelMatchBtn").addEventListener("click", async () => {
+  const uid = auth?.currentUser?.uid;
+  const matchId = activeMatchId;
+  const match = activeMatch;
+  if (!uid || !matchId || !match || match.status !== "waiting") return;
+  const isHost = uid === match.hostUid;
+  if (isHost && !window.confirm("Cancel this match for everyone?")) return;
+  const button = document.getElementById("cancelMatchBtn");
+  button.disabled = true;
+  try {
+    const roomRef = doc(db, "matches", matchId);
+    await runTransaction(db, async transaction => {
+      const snap = await transaction.get(roomRef);
+      if (!snap.exists()) throw new Error("This match has already closed.");
+      const latest = snap.data();
+      if (latest.status !== "waiting") throw new Error("This match has already started.");
+      if (isHost) {
+        if (latest.hostUid !== uid) throw new Error("Only the host can cancel the match for everyone.");
+        transaction.delete(roomRef);
+      } else {
+        if (!Array.isArray(latest.players) || !latest.players.includes(uid)) throw new Error("You are no longer in this match.");
+        transaction.update(roomRef, {
+          players: arrayRemove(uid),
+          readyPlayers: arrayRemove(uid)
+        });
+      }
+    });
+    clearLobbyExpiry();
+    if (stopMatchListener) { stopMatchListener(); stopMatchListener = null; }
+    activeMatchId = null;
+    activeMatch = null;
+    startedMatchId = null;
+    document.getElementById("lobbyRoom").hidden = true;
+    lobbyMessage(isHost ? "Match canceled." : "You left the match.");
+  } catch (error) {
+    lobbyMessage("Could not cancel match: " + error.message, true);
+    button.disabled = false;
+  }
 });
 document.getElementById("lobbyBackBtn").addEventListener("click", () => {
   document.body.classList.remove("multiplayer-open");

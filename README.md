@@ -27,7 +27,7 @@ Deploy the Firestore rules and leaderboard index with:
 firebase deploy --only firestore
 ```
 
-The rules permit public username-claim and leaderboard reads, but the username index stores only a Firebase UID (not an email address). Authenticated solo score creation is limited to the signed-in user's own username. Score records and username claims are immutable. The mode-and-score index powers the Easy, Normal, and Hard leaderboards. Waiting multiplayer rooms show a numeric countdown; after five idle minutes, hosts can choose to keep a room open, otherwise it closes. The match browser removes expired waiting rooms. The current account flow creates username/password accounts; email-address sign-in works for Firebase email accounts provisioned with a real email address. Password recovery for username-only accounts needs a recovery-email feature before public launch.
+The rules permit public username-claim and leaderboard reads, but the username index stores only a Firebase UID (not an email address). Authenticated solo score creation is limited to the signed-in user's own username. Score records and username claims are immutable. The mode-and-score index powers the Easy, Normal, and Hard leaderboards. Waiting multiplayer rooms show a numeric countdown; hosts can cancel a room and other players can leave. After five idle minutes, hosts can choose to keep a room open, otherwise it closes. The match browser removes expired waiting rooms. The current account flow creates username/password accounts; email-address sign-in works for Firebase email accounts provisioned with a real email address. Password recovery for username-only accounts needs a recovery-email feature before public launch.
 
 ## Android build
 
