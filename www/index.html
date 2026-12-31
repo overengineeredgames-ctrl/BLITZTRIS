@@ -413,6 +413,11 @@
   .profile-player-name .profile-avatar { width:32px; height:32px; border-width:2px; font-size:12px; }
   .profile-player-name span { min-width:0; overflow-wrap:anywhere; }
   .profile-customizer-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px; }
+  .level-progress { margin-top:12px; padding:10px; background:#071426; border:1px solid #1e427d; border-radius:8px; }
+  .level-progress-head { display:flex; justify-content:space-between; gap:8px; color:#bfdbfe; font-size:11px; font-weight:900; }
+  .level-progress-track { height:7px; margin-top:7px; overflow:hidden; background:#020711; border-radius:99px; }
+  .level-progress-fill { height:100%; width:0%; background:linear-gradient(90deg,#0284c7,#7dd3fc); border-radius:99px; transition:width .25s; }
+  .level-progress small { display:block; margin-top:5px; color:#93c5fd; font-size:9px; }
   .profile-customizer-status { min-height:16px; color:var(--oeg-muted); font-size:10px; }
   .profile-customizer-status.error { color:#f3a49a; }
   @media(max-width:480px) { .profile-editor { grid-template-columns:1fr; } .profile-editor-fields { grid-template-columns:1fr auto; } }
@@ -803,6 +808,7 @@ canvas#board { border-radius:0!important; }
           </label>
         </div>
       </div>
+      <div class="level-progress" id="profileLevelProgress"><div class="level-progress-head"><span id="profileLevelLabel">LVL 1</span><span id="profileXpLabel">0 / 100 XP</span></div><div class="level-progress-track"><div class="level-progress-fill" id="profileLevelFill"></div></div><small id="profileNextLevelLabel">100 XP TO LVL 2</small></div>
       <div class="profile-customizer-actions">
         <button class="pill active" id="saveProfileBtn" type="button">SAVE PROFILE</button>
         <button class="pill" id="removeProfilePictureBtn" type="button">REMOVE PICTURE</button>
@@ -1303,7 +1309,7 @@ function showMultiplayerResults(playerIds) {
       score: Number(data.score || 0),
       lines: Number(data.lines || 0),
       duration: data.duration || "—",
-      status: data.status || "unknown"
+      status: data.status || "unknown", level: Math.max(1, Number(data.level || 1))
     };
   }).sort((a,b) => (a.status === "out") - (b.status === "out") || b.score-a.score);
   const winner = standings.filter(p => p.status !== "out");
@@ -1341,7 +1347,16 @@ function showMultiplayerResults(playerIds) {
       item.appendChild(strong);
       stats.appendChild(item);
     });
-    card.append(avatar,heading,stats);
+    if (p.uid === auth?.currentUser?.uid && !isDummyMatch) {
+      const placementMultiplier = winner.length === 1 && p.status !== "out" ? 2 : (index === 0 ? 1.5 : index === 1 ? 1.25 : index === 2 ? 1.1 : 1);
+      const xpLine = document.createElement("div"); xpLine.className = "result-stats"; xpLine.textContent = "XP AWARD CALCULATING…";
+      card.append(avatar,heading,stats,xpLine);
+      awardPlayerXP(p.score, placementMultiplier, "match_" + activeMatchId).then(result => {
+        if (!result) { xpLine.textContent = "XP NOT SAVED"; return; }
+        const mult = String(placementMultiplier).replace(/0+$/, "").replace(/\.$/, "");
+        xpLine.textContent = (result.already ? "XP ALREADY AWARDED · " : "+") + result.earnedXP + " XP · " + mult + "× PLACEMENT BONUS";
+      }).catch(error => { xpLine.textContent = "XP SAVE FAILED"; console.warn("XP award failed:", error); });
+    } else { card.append(avatar,heading,stats); }
     root.appendChild(card);
   });
   document.getElementById("multiplayerArena").classList.remove("show");
@@ -1519,7 +1534,7 @@ function renderArenaBoards(playerIds) {
     const displayName = data?.name || "OPPONENT";
     renderProfileAvatar(avatar, data || {}, displayName);
     const name = document.createElement("span");
-    name.textContent = displayName;
+    name.textContent = displayName + " · LVL " + Math.max(1, Number(profile.level || 1));
     identity.append(avatar, name);
     const scoreText = document.createElement("span");
     scoreText.textContent = data ? String(data.score || 0) + " PTS" : "WAITING";
@@ -1572,6 +1587,7 @@ async function publishMyBoard(status = "playing") {
       lines: snap.lines,
       status,
       duration: document.getElementById("timer")?.textContent || "00:00.00",
+      level: Math.max(1, Number(currentProfile.level || 1)),
       updatedAt: serverTimestamp()
     }, { merge: true });
   } catch (error) {
@@ -1870,7 +1886,7 @@ const profileRingInput = document.getElementById("profileRingColor");
 const profilePreviewEl = document.getElementById("profilePreviewAvatar");
 const profileStatusEl = document.getElementById("profileStatus");
 
-let currentProfile = { displayName: "", avatarDataUrl: "", ringColor: "#61d095" };
+let currentProfile = { displayName: "", avatarDataUrl: "", ringColor: "#61d095", xp: 0, level: 1, lastXpAwardId: "" };
 let profileHeartbeatTimer = null;
 let friendsRefreshTimer = null;
 let friendsLoadId = 0;
@@ -1889,6 +1905,43 @@ function renderProfileAvatar(element, profile = {}, displayName = "PLAYER") {
   } else {
     element.textContent = (displayName.trim().charAt(0) || "P").toUpperCase();
   }
+}
+
+function xpNeededForLevel(level) { return 100 + Math.max(0, Number(level || 1) - 1) * 25; }
+function levelFromXP(totalXP) {
+  let xp = Math.max(0, Math.floor(Number(totalXP) || 0)), level = 1;
+  while (xp >= xpNeededForLevel(level)) { xp -= xpNeededForLevel(level); level++; }
+  return { level, intoLevel: xp, needed: xpNeededForLevel(level), totalXP: Math.max(0, Math.floor(Number(totalXP) || 0)) };
+}
+function renderLevelProgress(profile = currentProfile) {
+  const data = levelFromXP(profile.xp || 0);
+  const label = document.getElementById("profileLevelLabel"), xpLabel = document.getElementById("profileXpLabel");
+  const fill = document.getElementById("profileLevelFill"), next = document.getElementById("profileNextLevelLabel");
+  if (!label || !xpLabel || !fill || !next) return;
+  label.textContent = "LVL " + data.level;
+  xpLabel.textContent = data.intoLevel.toLocaleString() + " / " + data.needed.toLocaleString() + " XP";
+  fill.style.width = Math.min(100, data.intoLevel / data.needed * 100) + "%";
+  next.textContent = (data.needed - data.intoLevel).toLocaleString() + " XP TO LVL " + (data.level + 1);
+}
+async function awardPlayerXP(rawScore, multiplier = 1, awardId = "") {
+  const user = auth?.currentUser;
+  if (!user || !db || !awardId) return null;
+  const baseXP = Math.max(0, Math.floor(Math.max(0, Number(rawScore) || 0) / 10));
+  const earnedXP = Math.max(0, Math.floor(baseXP * multiplier));
+  const profileRef = doc(db, "profiles", user.uid), awardRef = doc(db, "profiles", user.uid, "xpAwards", awardId);
+  const outcome = await runTransaction(db, async transaction => {
+    const awardSnap = await transaction.get(awardRef), profileSnap = await transaction.get(profileRef);
+    if (awardSnap.exists()) return { already: true, earnedXP: Number(awardSnap.data().xp || 0) };
+    const old = profileSnap.exists() ? profileSnap.data() : {};
+    const newXP = Math.max(0, Number(old.xp || 0)) + earnedXP, progression = levelFromXP(newXP);
+    transaction.set(awardRef, { uid: user.uid, xp: earnedXP, score: Math.max(0, Math.floor(Number(rawScore) || 0)), multiplier, createdAt: serverTimestamp() });
+    transaction.set(profileRef, { displayName: old.displayName || currentProfile.displayName || "PLAYER", avatarDataUrl: old.avatarDataUrl || currentProfile.avatarDataUrl || "", ringColor: old.ringColor || currentProfile.ringColor || "#61d095", xp: newXP, level: progression.level, lastXpAwardId: awardId, updatedAt: serverTimestamp(), lastSeenAt: serverTimestamp() }, { merge: true });
+    return { already: false, earnedXP, level: progression.level, xp: newXP };
+  });
+  const fresh = await getDoc(profileRef);
+  if (fresh.exists()) currentProfile = { ...currentProfile, ...fresh.data() };
+  renderLevelProgress(currentProfile);
+  return outcome;
 }
 
 function profileLabel(profile, fallback = "PLAYER") {
@@ -1915,7 +1968,9 @@ async function loadPlayerProfile(user) {
     currentProfile = {
       displayName: typeof profile.displayName === "string" && profile.displayName.trim() ? profile.displayName : fallbackName,
       avatarDataUrl: typeof profile.avatarDataUrl === "string" ? profile.avatarDataUrl : "",
-      ringColor: /^#[0-9a-f]{6}$/i.test(profile.ringColor || "") ? profile.ringColor : "#61d095"
+      ringColor: /^#[0-9a-f]{6}$/i.test(profile.ringColor || "") ? profile.ringColor : "#61d095",
+      xp: Math.max(0, Number(profile.xp || 0)), level: Math.max(1, Number(profile.level || 1)),
+      lastXpAwardId: typeof profile.lastXpAwardId === "string" ? profile.lastXpAwardId : ""
     };
     await setDoc(profileRef, {
       ...currentProfile,
@@ -1925,6 +1980,7 @@ async function loadPlayerProfile(user) {
     profileNameInput.value = currentProfile.displayName;
     profileRingInput.value = currentProfile.ringColor;
     renderProfileAvatar(profilePreviewEl, currentProfile, currentProfile.displayName);
+    renderLevelProgress(currentProfile);
     identityEl.textContent = "Signed in as " + currentProfile.displayName;
     profileStatusEl.textContent = profileSnap.exists() ? "Profile saved to your account." : "Set up your player profile.";
     startProfileHeartbeat(user);
@@ -2011,13 +2067,16 @@ document.getElementById("saveProfileBtn").addEventListener("click", async () => 
       displayName,
       avatarDataUrl: currentProfile.avatarDataUrl || "",
       ringColor: /^#[0-9a-f]{6}$/i.test(profileRingInput.value) ? profileRingInput.value : "#61d095",
+      xp: Math.max(0, Number(currentProfile.xp || 0)), level: Math.max(1, Number(currentProfile.level || 1)),
+      lastXpAwardId: currentProfile.lastXpAwardId || "",
       updatedAt: serverTimestamp(),
       lastSeenAt: serverTimestamp()
     };
     if (profile.avatarDataUrl.length > 400000) throw new Error("That picture is too large. Choose a smaller image.");
     await setDoc(doc(db, "profiles", user.uid), profile, { merge: true });
     await updateProfile(user, { displayName });
-    currentProfile = { ...profile, updatedAt: undefined };
+    currentProfile = { ...currentProfile, ...profile, updatedAt: undefined };
+    renderLevelProgress(currentProfile);
     identityEl.textContent = "Signed in as " + displayName;
     profileStatusEl.textContent = "Profile saved. It will show up across your devices.";
     if (document.body.classList.contains("leaderboard-open")) loadLeaderboard();
@@ -2179,7 +2238,9 @@ async function openPlayerProfile(uid, fallbackProfile = {}) {
     addProfileStat(statsRoot, "BEST STREAK", Number(multiplayerStats.bestStreak || 0).toLocaleString());
     addProfileStat(statsRoot, "BEST SOLO SCORE", bestSolo);
     addProfileStat(statsRoot, "SOLO PLACE", soloPlace);
-    addProfileStat(statsRoot, "LEVEL", "COMING SOON");
+    const levelData = levelFromXP(profile.xp || 0);
+    addProfileStat(statsRoot, "LEVEL", "LVL " + levelData.level);
+    addProfileStat(statsRoot, "TOTAL XP", Number(profile.xp || 0).toLocaleString());
     status.textContent = "PLAYER STATS · SCORES AND RANKS UPDATE FROM THE LIVE LEADERBOARDS.";
   } catch (error) {
     if (loadId !== playerProfileLoadId) return;
@@ -3226,6 +3287,9 @@ function spawnNext() {
     over = true;
     finalStatsEl.textContent = "Score: " + score + " · Time: " + timerEl.textContent;
     gameOverEl.classList.add("show");
+    if (!document.getElementById("multiplayerArena")?.classList.contains("show") && auth?.currentUser) {
+      awardPlayerXP(score, 1, "solo_" + Math.floor(runStart)).then(result => { if (result) finalStatsEl.textContent += result.already ? " · XP ALREADY AWARDED" : " · +" + result.earnedXP + " XP"; }).catch(error => { finalStatsEl.textContent += " · XP SAVE FAILED"; console.warn("XP award failed:", error); });
+    }
     if (document.getElementById("multiplayerArena")?.classList.contains("show") && typeof window.publishBlitzBoard === "function") {
       window.publishBlitzBoard("out");
     } else {
