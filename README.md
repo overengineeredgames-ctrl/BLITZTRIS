@@ -21,13 +21,13 @@ The original game source is being integrated into `www/index.html`. Preserve Eas
 6. Enable Email/Password in Firebase Authentication. Username accounts use a private internal Firebase email alias so players can log in with their username; no real email address is exposed in the public username index.
 7. Download the Android `google-services.json` and store its base64 contents as the GitHub Actions secret `GOOGLE_SERVICES_JSON_BASE64`.
 
-Deploy Firestore rules with:
+Deploy the Firestore rules and leaderboard index with:
 
 ```sh
-firebase deploy --only firestore:rules
+firebase deploy --only firestore
 ```
 
-The rules permit public username-claim and leaderboard reads, but the username index stores only a Firebase UID (not an email address). Authenticated score creation is limited to the signed-in user's own username. Score records and username claims are immutable. The current account flow creates username/password accounts; email-address sign-in works for Firebase email accounts provisioned with a real email address. Password recovery for username-only accounts needs a recovery-email feature before public launch.
+The rules permit public username-claim and leaderboard reads, but the username index stores only a Firebase UID (not an email address). Authenticated solo score creation is limited to the signed-in user's own username. Score records and username claims are immutable. The mode-and-score index powers the Easy, Normal, and Hard leaderboards. Waiting multiplayer rooms ask their host to keep them open after five minutes without a join, then expire if the host does not respond within five seconds; the match browser also removes expired waiting rooms. The current account flow creates username/password accounts; email-address sign-in works for Firebase email accounts provisioned with a real email address. Password recovery for username-only accounts needs a recovery-email feature before public launch.
 
 ## Android build
 
@@ -45,3 +45,4 @@ npx cap open android
 ```
 
 The Android workflow remains blocked until `www/index.html` and Firebase Android configuration are present.
+

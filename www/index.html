@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 30091)
+Total output lines: 2862
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -363,12 +366,33 @@
   .player-slots { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:14px 0; }
   .player-slot { padding:12px 8px; border:1px solid #1e427d; border-radius:8px; color:#c5d8f5; font-size:12px; }
   .player-slot.ready { border-color:#22c55e; color:#86efac; }
+  .lobby-expiry { margin:14px 0 0; padding:14px; border:1px solid #f59e0b; border-radius:10px; background:#211807; color:#fde68a; }
+  .lobby-expiry p { margin:0 0 10px; }
   .menu-profile-panel { display:none; width:100%; max-width:780px; background:#081120; border:1px solid #173463; border-radius:12px; padding:12px; }
   .menu-screen.profile-open .menu-profile-panel { display:block; }
   .menu-screen.profile-open .main-menu { display:none; }
   .menu-screen.profile-open .menu-profile-panel { display:block; }
   .menu-screen.profile-open .account-panel { display:block !important; }
   .menu-screen.profile-open .account-panel { margin-top:0; }
+  .leaderboard-panel { display:none; width:100%; max-width:780px; background:#081120; border:1px solid #173463; border-radius:12px; padding:16px; }
+  .menu-screen.leaderboard-open .main-menu { display:none; }
+  .menu-screen.leaderboard-open .leaderboard-panel { display:block; }
+  .menu-screen.leaderboard-open .account-panel { display:none !important; }
+  .leaderboard-heading { margin:6px 0 16px; }
+  .leaderboard-heading h2 { color:#38bdf8; font-size:clamp(24px,5vw,34px); letter-spacing:.1em; }
+  .leaderboard-heading p { margin-top:5px; color:#93c5fd; font-size:11px; }
+  .leaderboard-controls { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:12px 0; }
+  .leaderboard-controls select { min-width:150px; }
+  .leaderboard-list { display:grid; gap:6px; }
+  .leaderboard-row { display:grid; grid-template-columns:38px minmax(0,1fr) 100px 90px; align-items:center; gap:8px; padding:10px; background:#050d1c; border:1px solid #173463; border-left:3px solid #28558e; }
+  .leaderboard-row:first-child { border-left-color:#f4c95d; }
+  .leaderboard-rank { color:#7dd3fc; font-weight:900; font-family:ui-monospace,monospace; }
+  .leaderboard-name { min-width:0; overflow-wrap:anywhere; font-weight:800; }
+  .leaderboard-score { text-align:right; color:#e8f1ff; font-weight:900; font-family:ui-monospace,monospace; }
+  .leaderboard-time { text-align:right; color:#93c5fd; font-size:11px; font-family:ui-monospace,monospace; }
+  .leaderboard-status { min-height:18px; margin-top:10px; color:#93c5fd; font-size:11px; }
+  .leaderboard-empty { padding:18px 10px; border:1px dashed #2563eb; color:#93c5fd; text-align:center; font-size:11px; }
+  @media(max-width:480px) { .leaderboard-row { grid-template-columns:30px minmax(0,1fr) 82px; } .leaderboard-time { display:none; } }
   .menu-home-btn { margin-bottom: 8px; }
   .match-browser { margin-top:18px; padding:14px; background:#151815; border:1px solid var(--oeg-line); border-radius:4px; }
   .match-browser-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
@@ -575,11 +599,22 @@ canvas#board { border-radius:0!important; }
       <p id="lobbyRoomStatus">Waiting for players…</p>
       <div class="player-slots" id="playerSlots"></div>
       <button class="pill" id="readyBtn" type="button">READY UP</button>
+      <div class="lobby-expiry" id="lobbyExpiry" hidden>
+        <p id="lobbyExpiryText">No one has joined in five minutes. Keep this lobby open?</p>
+        <button class="pill active" id="keepLobbyBtn" type="button">YES · KEEP LOBBY OPEN</button>
+      </div>
     </div>
     <div class="menu-status" id="lobbyStatus" role="status" aria-live="polite">Sign in to create or join a match.</div>
   </section>
   <section class="menu-profile-panel" id="menuProfilePanel">
     <button class="pill menu-home-btn" id="profileBackBtn" type="button">← MAIN MENU</button>
+  </section>
+  <section class="leaderboard-panel" id="leaderboardPanel" aria-label="Solo leaderboards">
+    <button class="pill menu-home-btn" id="leaderboardBackBtn" type="button">← MAIN MENU</button>
+    <div class="leaderboard-heading"><h2>LEADERBOARDS</h2><p>Top solo runs by mode. Sign in with a username to submit your score.</p></div>
+    <div class="leaderboard-controls"><label for="leaderboardMode" class="label" style="margin:0">MODE</label><select class="account-input" id="leaderboardMode"><option>Easy</option><option>Normal</option><option>Hard</option></select><button class="pill" id="refreshLeaderboardBtn" type="button">↻ REFRESH</button></div>
+    <div class="leaderboard-list" id="leaderboardList"><div class="leaderboard-empty">LOADING SCORES…</div></div>
+    <div class="leaderboard-status" id="leaderboardStatus" role="status" aria-live="polite"></div>
   </section>
 
 
@@ -719,7 +754,7 @@ import {
   signOut, onAuthStateChanged, deleteUser, GoogleAuthProvider, signInWithPopup
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, addDoc, serverTimestamp, collection, query, where, getDocs, runTransaction, onSnapshot, updateDoc, arrayUnion, arrayRemove
+  getFirestore, doc, getDoc, setDoc, addDoc, serverTimestamp, collection, query, where, getDocs, orderBy, limit, runTransaction, onSnapshot, updateDoc, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -757,6 +792,9 @@ let stopRematchListener = null;
 let myRematchVote = null;
 let rematchTransitionStartedFor = null;
 let processedAttackIds = new Set();
+let lobbyExpiryTimer = null;
+let lobbyExpiryInterval = null;
+const lobbyCleanupInFlight = new Set();
 let attackCooldownUntil = 0;
 let isDummyMatch = false;
 let dummyBots = [];
@@ -777,15 +815,93 @@ function makeRoomCode() {
   for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
   return code;
 }
+function matchActivityMs(match) {
+  return match.lastJoinAt?.toMillis?.() || match.createdAt?.toMillis?.() || 0;
+}
+async function closeExpiredLobby(matchId, expectedActivityMs) {
+  if (!matchId || lobbyCleanupInFlight.has(matchId)) return;
+  lobbyCleanupInFlight.add(matchId);
+  try {
+    const roomRef = doc(db, "matches", matchId);
+    const closed = await runTransaction(db, async transaction => {
+      const snap = await transaction.get(roomRef);
+      if (!snap.exists()) return false;
+      const data = snap.data();
+      const activityMs = matchActivityMs(data);
+      if (data.status !== "waiting" || activityMs !== expectedActivityMs || Date.now() - activityMs < 305000) return false;
+      transaction.delete(roomRef);
+      return true;
+    });
+    if (closed && activeMatchId === matchId) {
+      clearLobbyExpiry();
+      document.getElementById("lobbyRoom").hidden = true;
+      lobbyMessage("Lobby closed after five minutes without a new player.");
+      if (stopMatchListener) { stopMatchListener(); stopMatchListener = null; }
+      activeMatchId = null;
+      activeMatch = null;
+    }
+  } catch (error) {
+    console.warn("Could not clean up expired lobby:", error);
+  } finally { lobbyCleanupInFlight.delete(matchId); }
+}
+function clearLobbyExpiry() {
+  if (lobbyExpiryTimer) clearTimeout(lobbyExpiryTimer);
+  if (lobbyExpiryInterval) clearInterval(lobbyExpiryInterval);
+  lobbyExpiryTimer = lobbyExpiryInterval = null;
+  const prompt = document.getElementById("lobbyExpiry");
+  if (prompt) prompt.hidden = true;
+}
+function maybeShowLobbyExpiry(match) {
+  if (match.status !== "waiting" || auth.currentUser?.uid !== match.hostUid) { clearLobbyExpiry(); return; }
+  const activityMs = matchActivityMs(match);
+  if (!activityMs) return;
+  const remaining = 300000 - (Date.now() - activityMs);
+  if (remaining > 0) {
+    if (lobbyExpiryTimer) clearTimeout(lobbyExpiryTimer);
+    lobbyExpiryTimer = setTimeout(() => maybeShowLobbyExpiry(activeMatch || match), remaining);
+    return;
+  }
+  const prompt = document.getElementById("lobbyExpiry");
+  const text = document.getElementById("lobbyExpiryText");
+  const keep = document.getElementById("keepLobbyBtn");
+  if (prompt.hidden) {
+    prompt.hidden = false;
+    keep.disabled = false;
+    let seconds = 5;
+    text.textContent = "No one has joined in five minutes. Keep this lobby open? Closing in " + seconds + " seconds.";
+    keep.onclick = async () => {
+      keep.disabled = true;
+      try {
+        await updateDoc(doc(db, "matches", activeMatchId), { lastJoinAt: serverTimestamp() });
+        clearLobbyExpiry();
+        lobbyMessage("Lobby kept open for another five minutes.");
+      } catch (error) {
+        keep.disabled = false;
+        lobbyMessage("Could not keep lobby open: " + error.message, true);
+      }
+    };
+    lobbyExpiryInterval = setInterval(() => {
+      seconds--;
+      if (seconds > 0) text.textContent = "No one has joined in five minutes. Keep this lobby open? Closing in " + seconds + " seconds.";
+    }, 1000);
+    lobbyExpiryTimer = setTimeout(() => closeExpiredLobby(activeMatchId, activityMs), 5100);
+  }
+}
 function renderMatchBrowser(snapshot) {
   const root = document.getElementById("matchBrowserList");
   const count = document.getElementById("matchBrowserCount");
   const status = document.getElementById("matchBrowserStatus");
   if (!root || !count || !status) return;
-  const matches = snapshot.docs.map(item => ({ id:item.id, ...item.data() }))
+  const allMatches = snapshot.docs.map(item => ({ id:item.id, ...item.data() }));
+  const matches = allMatches
     .filter(match => match.status === "waiting" &&
-      Array.isArray(match.players) && match.players.length < Number(match.maxPlayers || 0))
+      Array.isArray(match.players) && match.players.length < Number(match.maxPlayers || 0) &&
+      Date.now() - matchActivityMs(match) < 305000)
     .sort((a,b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+  allMatches.forEach(match => {
+    const activityMs = matchActivityMs(match);
+    if (match.status === "waiting" && activityMs && Date.now() - activityMs >= 305000) closeExpiredLobby(match.id, activityMs);
+  });
   count.textContent = matches.length + (matches.length === 1 ? " OPEN LOBBY" : " OPEN LOBBIES");
   root.replaceChildren();
   if (!matches.length) {
@@ -853,7 +969,7 @@ async function joinMatchById(matchId) {
       if (data.status !== "waiting") throw new Error("That match has already started.");
       if (players.includes(auth.currentUser.uid)) return;
       if (players.length >= Number(data.maxPlayers || 0)) throw new Error("That match is full.");
-      transaction.update(roomRef, { players: arrayUnion(auth.currentUser.uid) });
+      transaction.update(roomRef, { players: arrayUnion(auth.currentUser.uid), lastJoinAt: serverTimestamp() });
     });
     watchMatch(matchId);
     lobbyMessage("Joined match. Get ready!");
@@ -878,6 +994,7 @@ function showMatch(match) {
   const meReady = match.readyPlayers.includes(auth.currentUser?.uid);
   document.getElementById("readyBtn").textContent = meReady ? "CANCEL READY" : "READY UP";
   document.getElementById("readyBtn").disabled = match.status !== "waiting";
+  maybeShowLobbyExpiry(match);
   if (match.status === "countdown") {
     const seconds = Math.max(0, Math.ceil((match.countdownEndsAt - Date.now()) / 1000));
     document.getElementById("lobbyRoomStatus").textContent = "MATCH STARTING IN " + seconds + "…";
@@ -919,6 +1036,7 @@ function watchMatch(matchId) {
   latestBoards = {};
   stopMatchListener = onSnapshot(doc(db, "matches", matchId), snap => {
     if (!snap.exists()) {
+      if (activeMatchId === matchId) { clearLobbyExpiry(); document.getElementById("lobbyRoom").hidden = true; activeMatchId = null; activeMatch = null; }
       lobbyMessage("This room no longer exists.", true);
       return;
     }
@@ -1082,13 +1200,7 @@ function setupRematchVote(playerIds) {
       status.textContent = "Rematch declined. At least one player voted NO.";
       yesBtn.disabled = noBtn.disabled = true;
     } else if (yes === total) {
-      status.textContent = "REMATCH APPROVED! Starting the next match…";
-      yesBtn.disabled = noBtn.disabled = true;
-      if (auth.currentUser?.uid === activeMatch?.hostUid && rematchTransitionStartedFor !== activeMatchId) {
-        rematchTransitionStartedFor = activeMatchId;
-        startApprovedRematch(playerIds).catch(error => {
-          rematchTransitionStartedFor = null;
-          status.textContent = "Could not restart match: " + error.message;
+      status.textContent = "REMATCH APPROVED! Starting …91 tokens truncated…nt = "Could not restart match: " + error.message;
         });
       }
     } else {
@@ -1113,6 +1225,7 @@ async function startApprovedRematch(playerIds) {
     readyPlayers: [...playerIds],
     status: "in_progress",
     createdAt: serverTimestamp(),
+    lastJoinAt: serverTimestamp(),
     rematchFrom: oldMatchId
   });
   await updateDoc(doc(db, "matches", oldMatchId), { nextMatchId: nextRef.id });
@@ -1419,7 +1532,7 @@ document.getElementById("createMatchBtn").addEventListener("click", async () => 
       await setDoc(ref, {
         code, hostUid: user.uid, mode: document.getElementById("lobbyMode").value,
         format, maxPlayers, players: [user.uid], readyPlayers: [],
-        status: "waiting", createdAt: serverTimestamp()
+        status: "waiting", createdAt: serverTimestamp(), lastJoinAt: serverTimestamp()
       });
       return ref;
     })();
@@ -1445,8 +1558,16 @@ document.getElementById("lobbyBackBtn").addEventListener("click", () => {
   document.body.classList.remove("multiplayer-open");
 });
 document.getElementById("menuLeaderboards").addEventListener("click", () => {
-  menuStatusEl.textContent = "Leaderboards are planned for a future update.";
+  document.body.classList.remove("profile-open", "multiplayer-open");
+  document.body.classList.add("leaderboard-open");
+  if (over && !document.getElementById("multiplayerArena")?.classList.contains("show")) submitSoloScore();
+  loadSoloLeaderboard();
 });
+document.getElementById("leaderboardBackBtn").addEventListener("click", () => {
+  document.body.classList.remove("leaderboard-open");
+});
+document.getElementById("refreshLeaderboardBtn").addEventListener("click", loadSoloLeaderboard);
+document.getElementById("leaderboardMode").addEventListener("change", loadSoloLeaderboard);
 document.getElementById("menuProfile").addEventListener("click", () => {
   document.body.classList.add("profile-open");
 });
@@ -1455,7 +1576,7 @@ document.getElementById("profileBackBtn").addEventListener("click", () => {
 });
 document.getElementById("homeBtn").addEventListener("click", () => {
   document.body.classList.add("menu-screen");
-  document.body.classList.remove("profile-open", "multiplayer-open");
+  document.body.classList.remove("profile-open", "multiplayer-open", "leaderboard-open");
   menuStatusEl.textContent = "";
 });
 
@@ -1473,6 +1594,101 @@ const googleLoginBtn = document.getElementById("googleLoginBtn");
 let auth = null;
 let db = null;
 let busy = false;
+let leaderboardLoadId = 0;
+
+async function loadSoloLeaderboard() {
+  const loadId = ++leaderboardLoadId;
+  const list = document.getElementById("leaderboardList");
+  const status = document.getElementById("leaderboardStatus");
+  const selectedMode = document.getElementById("leaderboardMode").value;
+  list.replaceChildren();
+  const loading = document.createElement("div");
+  loading.className = "leaderboard-empty";
+  loading.textContent = "LOADING SCORES…";
+  list.appendChild(loading);
+  status.textContent = "";
+  if (!db) {
+    loading.textContent = "Firebase isn’t ready yet. Check your connection and refresh.";
+    return;
+  }
+  try {
+    const scores = await getDocs(query(
+      collection(db, "scores"),
+      where("mode", "==", selectedMode),
+      orderBy("score", "desc"),
+      limit(10)
+    ));
+    if (loadId !== leaderboardLoadId) return;
+    list.replaceChildren();
+    if (scores.empty) {
+      const empty = document.createElement("div");
+      empty.className = "leaderboard-empty";
+      empty.textContent = "NO SCORES YET · BE THE FIRST TO POST A RUN";
+      list.appendChild(empty);
+    } else {
+      scores.docs.forEach((snapshot, index) => {
+        const rowData = snapshot.data();
+        const row = document.createElement("div");
+        row.className = "leaderboard-row";
+        const rank = document.createElement("span");
+        rank.className = "leaderboard-rank";
+        rank.textContent = String(index + 1).padStart(2, "0");
+        const name = document.createElement("span");
+        name.className = "leaderboard-name";
+        name.textContent = rowData.username || "PLAYER";
+        const value = document.createElement("span");
+        value.className = "leaderboard-score";
+        value.textContent = Number(rowData.score || 0).toLocaleString();
+        const time = document.createElement("span");
+        time.className = "leaderboard-time";
+        time.textContent = formatTime(Number(rowData.timeMs || 0));
+        row.append(rank, name, value, time);
+        list.appendChild(row);
+      });
+    }
+    status.textContent = "TOP RUNS · " + selectedMode.toUpperCase();
+  } catch (error) {
+    if (loadId !== leaderboardLoadId) return;
+    list.replaceChildren();
+    const failed = document.createElement("div");
+    failed.className = "leaderboard-empty";
+    failed.textContent = "COULDN’T LOAD SCORES";
+    list.appendChild(failed);
+    status.textContent = error.message || "Check the Firestore leaderboard index and try again.";
+  }
+}
+
+async function submitSoloScore() {
+  if (soloScoreSaved || soloScoreSaving) return;
+  if (!auth?.currentUser || !db) {
+    finalStatsEl.textContent = "Score: " + score + " · Time: " + timerEl.textContent + " · Sign in with a username to post it.";
+    return;
+  }
+  soloScoreSaving = true;
+  try {
+    const user = auth.currentUser;
+    const usernames = await getDocs(query(collection(db, "usernames"), where("uid", "==", user.uid), limit(1)));
+    if (usernames.empty) {
+      finalStatsEl.textContent = "Score: " + score + " · Time: " + timerEl.textContent + " · Use a BLITZTRIS username account to post scores.";
+      return;
+    }
+    const username = usernames.docs[0].id;
+    await addDoc(collection(db, "scores"), {
+      uid: user.uid,
+      username,
+      mode,
+      score: Math.max(0, Math.trunc(score)),
+      timeMs: Math.max(1, Math.round(performance.now() - runStart)),
+      createdAt: serverTimestamp()
+    });
+    soloScoreSaved = true;
+    finalStatsEl.textContent = "Score: " + score + " · Time: " + timerEl.textContent + " · SCORE POSTED";
+  } catch (error) {
+    finalStatsEl.textContent = "Score: " + score + " · Time: " + timerEl.textContent + " · Score couldn’t be posted.";
+  } finally {
+    soloScoreSaving = false;
+  }
+}
 
 function setStatus(message, isError = false) {
   statusEl.textContent = message;
@@ -1528,10 +1744,13 @@ async function bootAuth() {
       identityEl.textContent = "Signed in as " + (user.displayName || user.email || "player");
       setStatus("You're signed in. Your game session is saved on this device.");
       startMatchBrowser();
+      if (over && !document.getElementById("multiplayerArena")?.classList.contains("show")) submitSoloScore();
+      if (document.body.classList.contains("leaderboard-open")) loadSoloLeaderboard();
     } else {
       identityEl.textContent = "Not signed in";
       if (stopMatchBrowserListener) { stopMatchBrowserListener(); stopMatchBrowserListener = null; }
       startMatchBrowser();
+      if (document.body.classList.contains("leaderboard-open")) loadSoloLeaderboard();
     }
   });
 }
@@ -1590,6 +1809,7 @@ document.getElementById("dummyAccountBtn").addEventListener("click", async () =>
   setBusy(true);
   try {
     const credential = await createUserWithEmailAndPassword(auth, authEmailForUsername(username), password);
+    await setDoc(doc(db, "usernames", username), { uid: credential.user.uid, createdAt: serverTimestamp() });
     await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js").then(({ updateProfile }) =>
       updateProfile(credential.user, { displayName: username })
     );
@@ -1756,6 +1976,8 @@ let current = null;
 let score = 0;
 let lines = 0;
 let runStart = 0;
+let soloScoreSaved = false;
+let soloScoreSaving = false;
 let dropAcc = 0;
 let lastFrame = 0;
 let over = false;
@@ -2096,6 +2318,8 @@ function spawnNext() {
     gameOverEl.classList.add("show");
     if (document.getElementById("multiplayerArena")?.classList.contains("show") && typeof window.publishBlitzBoard === "function") {
       window.publishBlitzBoard("out");
+    } else {
+      submitSoloScore();
     }
   }
 }
@@ -2340,6 +2564,8 @@ function startRun(newMode) {
   queue = [];
   score = 0;
   lines = 0;
+  soloScoreSaved = false;
+  soloScoreSaving = false;
   runStart = performance.now();
   dropAcc = 0;
   over = false;
@@ -2630,3 +2856,4 @@ requestAnimationFrame(loop);
 </script>
 </body>
 </html>
+
