@@ -312,6 +312,7 @@
 
   /* BLITZTRIS 0.2 main menu */
   .main-menu {
+    position: relative;
     display: none;
     width: 100%;
     max-width: 780px;
@@ -342,6 +343,7 @@
   .menu-btn strong { display: block; font-size: 15px; letter-spacing: .07em; }
   .menu-btn span { display: block; color: #93c5fd; font-size: 11px; line-height: 1.4; margin-top: 6px; }
   .menu-btn.primary { background: linear-gradient(135deg,#075985,#1d4ed8); border-color: #38bdf8; }
+  .menu-friends-btn { position:absolute; top:12px; right:12px; z-index:2; padding:6px 9px; font-size:9px; }
   .menu-footer { text-align: center; color: #6485b5; font-size: 10px; letter-spacing: .08em; }
   .contact-us-button { position:fixed; left:16px; bottom:14px; z-index:90; padding:9px 13px; border:1px solid var(--oeg-line); border-radius:4px; background:#171a14; color:var(--oeg-text); font-size:10px; font-weight:900; letter-spacing:.1em; text-decoration:none; box-shadow:0 4px 14px #0008; }
   .contact-us-button:hover,.contact-us-button:focus-visible { border-color:var(--oeg-accent2); color:var(--oeg-accent2); }
@@ -414,6 +416,29 @@
   .profile-customizer-status { min-height:16px; color:var(--oeg-muted); font-size:10px; }
   .profile-customizer-status.error { color:#f3a49a; }
   @media(max-width:480px) { .profile-editor { grid-template-columns:1fr; } .profile-editor-fields { grid-template-columns:1fr auto; } }
+  .friends-panel { display:none; width:100%; max-width:780px; padding:16px; background:#101710; border:1px solid #344331; border-radius:5px; }
+  .menu-screen.friends-open .main-menu { display:none; }
+  .menu-screen.friends-open .friends-panel { display:block; }
+  .menu-screen.friends-open .account-panel { display:none!important; }
+  .friends-heading { margin:6px 0 14px; }
+  .friends-heading h2 { color:var(--oeg-accent2); font-size:clamp(22px,5vw,30px); letter-spacing:.1em; }
+  .friends-heading p { margin-top:4px; color:var(--oeg-muted); font-size:10px; }
+  .friend-add-row { display:flex; gap:7px; margin-bottom:14px; }
+  .friend-add-row input { flex:1; min-width:0; }
+  .friends-list,.friend-invites { display:grid; gap:7px; margin:10px 0 14px; }
+  .friend-section-title { margin-top:14px; color:var(--oeg-accent2); font-size:10px; letter-spacing:.1em; }
+  .friend-card { display:flex; align-items:center; justify-content:space-between; gap:9px; padding:9px; background:#171a17; border:1px solid var(--oeg-line); }
+  .friend-identity { min-width:0; display:flex; align-items:center; gap:9px; }
+  .friend-identity .profile-avatar { width:38px; height:38px; border-width:2px; font-size:13px; }
+  .friend-details { min-width:0; }
+  .friend-details strong { display:block; overflow-wrap:anywhere; font-size:11px; }
+  .friend-details span { display:block; margin-top:3px; color:var(--oeg-muted); font-size:9px; }
+  .friend-online { color:#9bdc94!important; }
+  .friend-offline { color:#9b9d93!important; }
+  .friend-actions { display:flex; gap:5px; flex:0 0 auto; }
+  .friend-actions .pill { font-size:9px; }
+  .friends-status { min-height:17px; color:var(--oeg-muted); font-size:10px; }
+  .friends-status.error { color:#f3a49a; }
   .menu-home-btn { margin-bottom: 8px; }
   .match-browser { margin-top:18px; padding:14px; background:#151815; border:1px solid var(--oeg-line); border-radius:4px; }
   .match-browser-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
@@ -592,9 +617,27 @@ canvas#board { border-radius:0!important; }
         <strong>PROFILE & SETTINGS</strong><span>Sign in and manage your player account.</span>
       </button>
     </div>
+    <button class="pill menu-friends-btn" id="menuFriends" type="button">FRIENDS</button>
     <div class="menu-status" id="menuStatus" role="status" aria-live="polite"></div>
     <div class="menu-footer">GAMES BY PLAYERS. FOR PLAYERS.</div>
     <a class="contact-us-button" href="https://overengineeredgames-ctrl.github.io/OEG-main-page/#feedback" target="_blank" rel="noopener noreferrer">CONTACT US ↗</a>
+  </section>
+  <section class="friends-panel" id="friendsPanel" aria-label="Friends">
+    <button class="pill menu-home-btn" id="friendsBackBtn" type="button">← MAIN MENU</button>
+    <div class="friends-heading"><h2>FRIENDS</h2><p>Find players, see who’s around, and invite them to your match.</p></div>
+    <div class="friend-add-row">
+      <input class="account-input" id="friendSearchInput" type="text" maxlength="24" autocomplete="off" placeholder="Display name or username" aria-label="Find a player">
+      <button class="pill active" id="findFriendBtn" type="button">FIND</button>
+    </div>
+    <div class="friends-status" id="friendSearchStatus" role="status" aria-live="polite"></div>
+    <div class="friends-list" id="friendSearchResults"></div>
+    <div class="friend-section-title">YOUR FRIENDS</div>
+    <div class="friends-list" id="friendsList"><div class="match-browser-empty">SIGN IN TO LOAD YOUR FRIENDS.</div></div>
+    <div class="friend-section-title">FRIEND REQUESTS</div>
+    <div class="friend-invites" id="friendRequestsList"></div>
+    <div class="friend-section-title">MATCH INVITES</div>
+    <div class="friend-invites" id="matchInvitesList"></div>
+    <div class="friends-status" id="friendsStatus" role="status" aria-live="polite"></div>
   </section>
   <section class="multiplayer-panel" id="multiplayerPanel" aria-label="Multiplayer lobby">
     <button class="pill menu-home-btn" id="lobbyBackBtn" type="button">← MAIN MENU</button>
@@ -811,7 +854,7 @@ import {
   signOut, onAuthStateChanged, deleteUser, GoogleAuthProvider, signInWithPopup, updateProfile
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, addDoc, serverTimestamp, collection, query, where, getDocs, orderBy, limit, runTransaction, onSnapshot, updateDoc, arrayUnion, arrayRemove
+  getFirestore, doc, getDoc, setDoc, addDoc, deleteDoc, serverTimestamp, collection, query, where, getDocs, orderBy, limit, runTransaction, onSnapshot, updateDoc, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -1065,8 +1108,10 @@ async function joinMatchById(matchId) {
     });
     watchMatch(matchId);
     lobbyMessage("Joined match. Get ready!");
+    return true;
   } catch (error) {
     lobbyMessage("Could not join match: " + error.message, true);
+    return false;
   }
 }
 function showMatch(match) {
@@ -1802,6 +1847,9 @@ const profilePreviewEl = document.getElementById("profilePreviewAvatar");
 const profileStatusEl = document.getElementById("profileStatus");
 
 let currentProfile = { displayName: "", avatarDataUrl: "", ringColor: "#61d095" };
+let profileHeartbeatTimer = null;
+let friendsRefreshTimer = null;
+let friendsLoadId = 0;
 
 function renderProfileAvatar(element, profile = {}, displayName = "PLAYER") {
   if (!element) return;
@@ -1833,7 +1881,8 @@ async function loadPlayerProfile(user) {
   if (!user || !db) return;
   profileStatusEl.textContent = "Loading your profile…";
   try {
-    const profileSnap = await getDoc(doc(db, "profiles", user.uid));
+    const profileRef = doc(db, "profiles", user.uid);
+    const profileSnap = await getDoc(profileRef);
     const profile = profileSnap.exists() ? profileSnap.data() : {};
     let fallbackName = user.displayName || user.email?.split("@")[0] || "PLAYER";
     const usernameDocs = await getDocs(query(collection(db, "usernames"), where("uid", "==", user.uid), limit(1)));
@@ -1843,15 +1892,29 @@ async function loadPlayerProfile(user) {
       avatarDataUrl: typeof profile.avatarDataUrl === "string" ? profile.avatarDataUrl : "",
       ringColor: /^#[0-9a-f]{6}$/i.test(profile.ringColor || "") ? profile.ringColor : "#61d095"
     };
+    await setDoc(profileRef, {
+      ...currentProfile,
+      updatedAt: serverTimestamp(),
+      lastSeenAt: serverTimestamp()
+    }, { merge: true });
     profileNameInput.value = currentProfile.displayName;
     profileRingInput.value = currentProfile.ringColor;
     renderProfileAvatar(profilePreviewEl, currentProfile, currentProfile.displayName);
     identityEl.textContent = "Signed in as " + currentProfile.displayName;
     profileStatusEl.textContent = profileSnap.exists() ? "Profile saved to your account." : "Set up your player profile.";
+    startProfileHeartbeat(user);
   } catch (error) {
     profileStatusEl.textContent = "Couldn’t load your profile: " + error.message;
     profileStatusEl.classList.add("error");
   }
+}
+
+function startProfileHeartbeat(user) {
+  if (profileHeartbeatTimer) clearInterval(profileHeartbeatTimer);
+  profileHeartbeatTimer = setInterval(() => {
+    if (auth?.currentUser?.uid !== user.uid || !db) return;
+    updateDoc(doc(db, "profiles", user.uid), { lastSeenAt: serverTimestamp() }).catch(() => {});
+  }, 30000);
 }
 
 function resizeProfilePicture(file) {
@@ -1923,7 +1986,8 @@ document.getElementById("saveProfileBtn").addEventListener("click", async () => 
       displayName,
       avatarDataUrl: currentProfile.avatarDataUrl || "",
       ringColor: /^#[0-9a-f]{6}$/i.test(profileRingInput.value) ? profileRingInput.value : "#61d095",
-      updatedAt: serverTimestamp()
+      updatedAt: serverTimestamp(),
+      lastSeenAt: serverTimestamp()
     };
     if (profile.avatarDataUrl.length > 400000) throw new Error("That picture is too large. Choose a smaller image.");
     await setDoc(doc(db, "profiles", user.uid), profile, { merge: true });
@@ -1945,6 +2009,265 @@ let auth = null;
 let db = null;
 let busy = false;
 let leaderboardLoadId = 0;
+
+const friendSearchInput = document.getElementById("friendSearchInput");
+const friendSearchStatus = document.getElementById("friendSearchStatus");
+const friendsStatus = document.getElementById("friendsStatus");
+
+function friendPairId(firstUid, secondUid) {
+  return [firstUid, secondUid].sort().join("__");
+}
+
+function setFriendStatus(element, message, isError = false) {
+  element.textContent = message;
+  element.classList.toggle("error", isError);
+}
+
+function makeFriendCard(profile, uid, subtitle, actions = []) {
+  const card = document.createElement("div");
+  card.className = "friend-card";
+  const identity = document.createElement("div");
+  identity.className = "friend-identity";
+  const avatar = document.createElement("div");
+  avatar.className = "profile-avatar";
+  const name = profileLabel(profile, "PLAYER");
+  renderProfileAvatar(avatar, profile, name);
+  const details = document.createElement("div");
+  details.className = "friend-details";
+  const heading = document.createElement("strong");
+  heading.textContent = name;
+  const detail = document.createElement("span");
+  detail.textContent = subtitle;
+  details.append(heading, detail);
+  identity.append(avatar, details);
+  card.appendChild(identity);
+  if (actions.length) {
+    const actionGroup = document.createElement("div");
+    actionGroup.className = "friend-actions";
+    actions.forEach(({ label, onClick, disabled = false }) => {
+      const button = document.createElement("button");
+      button.className = "pill";
+      button.type = "button";
+      button.textContent = label;
+      button.disabled = disabled;
+      button.addEventListener("click", onClick);
+      actionGroup.appendChild(button);
+    });
+    card.appendChild(actionGroup);
+  }
+  return card;
+}
+
+function playerIsOnline(profile) {
+  const seenAt = profile.lastSeenAt?.toMillis?.();
+  return Number.isFinite(seenAt) && Date.now() - seenAt < 90000;
+}
+
+async function sendFriendRequest(targetUid) {
+  const user = auth?.currentUser;
+  if (!user || !db || targetUid === user.uid) return;
+  try {
+    const requestRef = doc(db, "friendRequests", user.uid + "__" + targetUid);
+    await setDoc(requestRef, {
+      fromUid: user.uid,
+      toUid: targetUid,
+      fromName: profileLabel(currentProfile, user.displayName || "PLAYER"),
+      status: "pending",
+      createdAt: serverTimestamp()
+    });
+    setFriendStatus(friendSearchStatus, "Friend request sent.");
+  } catch (error) {
+    setFriendStatus(friendSearchStatus, error.code === "permission-denied" ? "A request may already be pending, or the Firebase rules need publishing." : "Couldn’t send request: " + error.message, true);
+  }
+}
+
+async function searchFriends() {
+  const user = auth?.currentUser;
+  if (!user || !db) return setFriendStatus(friendSearchStatus, "Sign in first to find players.", true);
+  const entered = friendSearchInput.value.trim();
+  if (!entered) return setFriendStatus(friendSearchStatus, "Enter a display name or username.", true);
+  const results = document.getElementById("friendSearchResults");
+  results.replaceChildren();
+  setFriendStatus(friendSearchStatus, "Looking for players…");
+  try {
+    const matches = await getDocs(query(collection(db, "profiles"), where("displayName", "==", entered), limit(8)));
+    const players = new Map(matches.docs.map(snapshot => [snapshot.id, snapshot.data()]));
+    if (!players.size) {
+      const username = normalizeUsername(entered);
+      if (/^[a-z0-9_]{1,12}$/.test(username)) {
+        const namedAccount = await getDoc(doc(db, "usernames", username));
+        if (namedAccount.exists() && namedAccount.data().uid !== user.uid) {
+          const uid = namedAccount.data().uid;
+          const profileSnap = await getDoc(doc(db, "profiles", uid));
+          players.set(uid, profileSnap.exists() ? profileSnap.data() : { displayName: username });
+        }
+      }
+    }
+    const visiblePlayers = Array.from(players.entries()).filter(([uid]) => uid !== user.uid);
+    if (!visiblePlayers.length) {
+      setFriendStatus(friendSearchStatus, "No player found. Try their exact display name or username.");
+      return;
+    }
+    const existing = await getDocs(query(collection(db, "friendships"), where("uids", "array-contains", user.uid)));
+    const friendIds = new Set(existing.docs.flatMap(snapshot => snapshot.data().uids || []).filter(uid => uid !== user.uid));
+    visiblePlayers.forEach(([uid, profile]) => {
+      const name = profileLabel(profile, "PLAYER");
+      const card = makeFriendCard(profile, uid, playerIsOnline(profile) ? "ONLINE" : "OFFLINE", [
+        { label: friendIds.has(uid) ? "FRIENDS" : "ADD", disabled: friendIds.has(uid), onClick: () => sendFriendRequest(uid) }
+      ]);
+      const detail = card.querySelector(".friend-details span");
+      detail.classList.add(playerIsOnline(profile) ? "friend-online" : "friend-offline");
+      results.appendChild(card);
+    });
+    setFriendStatus(friendSearchStatus, visiblePlayers.length === 1 ? "PLAYER FOUND" : visiblePlayers.length + " PLAYERS FOUND");
+  } catch (error) {
+    setFriendStatus(friendSearchStatus, "Couldn’t search players: " + error.message, true);
+  }
+}
+
+async function acceptFriendRequest(requestSnapshot) {
+  const user = auth?.currentUser;
+  if (!user || !db) return;
+  const request = requestSnapshot.data();
+  try {
+    await setDoc(doc(db, "friendships", friendPairId(user.uid, request.fromUid)), {
+      uids: [user.uid, request.fromUid],
+      createdAt: serverTimestamp()
+    });
+    await deleteDoc(requestSnapshot.ref);
+    await loadFriends();
+  } catch (error) {
+    setFriendStatus(friendsStatus, "Couldn’t accept request: " + error.message, true);
+  }
+}
+
+async function inviteFriendToMatch(friendUid) {
+  const user = auth?.currentUser;
+  if (!user || !db) return;
+  if (!activeMatchId || !activeMatch || activeMatch.status !== "waiting") {
+    setFriendStatus(friendsStatus, "Open a waiting match before inviting friends.");
+    return;
+  }
+  try {
+    await addDoc(collection(db, "matchInvites"), {
+      fromUid: user.uid,
+      toUid: friendUid,
+      fromName: profileLabel(currentProfile, user.displayName || "PLAYER"),
+      matchId: activeMatchId,
+      status: "pending",
+      createdAt: serverTimestamp()
+    });
+    setFriendStatus(friendsStatus, "Match invite sent.");
+  } catch (error) {
+    setFriendStatus(friendsStatus, "Couldn’t send invite: " + error.message, true);
+  }
+}
+
+async function loadFriends() {
+  const user = auth?.currentUser;
+  const loadId = ++friendsLoadId;
+  const friendsList = document.getElementById("friendsList");
+  const requestsList = document.getElementById("friendRequestsList");
+  const invitesList = document.getElementById("matchInvitesList");
+  if (!user || !db) {
+    friendsList.replaceChildren();
+    const empty = document.createElement("div");
+    empty.className = "match-browser-empty";
+    empty.textContent = "SIGN IN TO LOAD YOUR FRIENDS.";
+    friendsList.appendChild(empty);
+    requestsList.replaceChildren();
+    invitesList.replaceChildren();
+    return;
+  }
+  setFriendStatus(friendsStatus, "Loading friends…");
+  try {
+    const [friendships, requests, invites] = await Promise.all([
+      getDocs(query(collection(db, "friendships"), where("uids", "array-contains", user.uid))),
+      getDocs(query(collection(db, "friendRequests"), where("toUid", "==", user.uid))),
+      getDocs(query(collection(db, "matchInvites"), where("toUid", "==", user.uid)))
+    ]);
+    if (loadId !== friendsLoadId || auth?.currentUser?.uid !== user.uid) return;
+    const friendIds = friendships.docs.map(snapshot => (snapshot.data().uids || []).find(uid => uid !== user.uid)).filter(Boolean);
+    const profiles = await Promise.all(friendIds.map(async uid => {
+      const profile = await getDoc(doc(db, "profiles", uid));
+      return profile.exists() ? profile.data() : {};
+    }));
+    friendsList.replaceChildren();
+    if (!friendIds.length) {
+      const empty = document.createElement("div");
+      empty.className = "match-browser-empty";
+      empty.textContent = "NO FRIENDS YET · SEARCH BY NAME TO ADD PLAYERS";
+      friendsList.appendChild(empty);
+    }
+    const canInvite = Boolean(activeMatchId && activeMatch?.status === "waiting" && activeMatch.players?.length < activeMatch.maxPlayers);
+    friendIds.forEach((uid, index) => {
+      const profile = profiles[index] || {};
+      const online = playerIsOnline(profile);
+      const card = makeFriendCard(profile, uid, online ? "ONLINE" : "OFFLINE", [
+        { label: "INVITE", disabled: !canInvite, onClick: () => inviteFriendToMatch(uid) }
+      ]);
+      card.querySelector(".friend-details span").classList.add(online ? "friend-online" : "friend-offline");
+      friendsList.appendChild(card);
+    });
+    requestsList.replaceChildren();
+    const pendingRequests = requests.docs.filter(snapshot => snapshot.data().status === "pending");
+    if (!pendingRequests.length) {
+      const empty = document.createElement("div");
+      empty.className = "match-browser-empty";
+      empty.textContent = "NO NEW FRIEND REQUESTS";
+      requestsList.appendChild(empty);
+    }
+    pendingRequests.forEach(snapshot => {
+      const request = snapshot.data();
+      const profile = { displayName: request.fromName || "PLAYER" };
+      requestsList.appendChild(makeFriendCard(profile, request.fromUid, "WANTS TO BE YOUR FRIEND", [
+        { label: "ACCEPT", onClick: () => acceptFriendRequest(snapshot) },
+        { label: "IGNORE", onClick: async () => { await deleteDoc(snapshot.ref); await loadFriends(); } }
+      ]));
+    });
+    invitesList.replaceChildren();
+    const pendingInvites = invites.docs.filter(snapshot => snapshot.data().status === "pending");
+    if (!pendingInvites.length) {
+      const empty = document.createElement("div");
+      empty.className = "match-browser-empty";
+      empty.textContent = "NO MATCH INVITES";
+      invitesList.appendChild(empty);
+    }
+    pendingInvites.forEach(snapshot => {
+      const invite = snapshot.data();
+      invitesList.appendChild(makeFriendCard({ displayName: invite.fromName || "PLAYER" }, invite.fromUid, "INVITED YOU TO A MATCH", [
+        { label: "JOIN", onClick: async () => {
+          document.body.classList.remove("friends-open");
+          document.body.classList.add("multiplayer-open");
+          if (friendsRefreshTimer) { clearInterval(friendsRefreshTimer); friendsRefreshTimer = null; }
+          const joined = await joinMatchById(invite.matchId);
+          if (joined) {
+            await updateDoc(snapshot.ref, { status: "accepted", respondedAt: serverTimestamp() });
+            await loadFriends();
+          }
+        } },
+        { label: "IGNORE", onClick: async () => { await updateDoc(snapshot.ref, { status: "declined", respondedAt: serverTimestamp() }); await loadFriends(); } }
+      ]));
+    });
+    setFriendStatus(friendsStatus, "ONLINE STATUS UPDATES WHILE FRIENDS HAVE BLITZTRIS OPEN.");
+  } catch (error) {
+    setFriendStatus(friendsStatus, "Couldn’t load friends: " + error.message, true);
+  }
+}
+
+document.getElementById("menuFriends").addEventListener("click", () => {
+  document.body.classList.remove("profile-open", "leaderboard-open", "multiplayer-open");
+  document.body.classList.add("friends-open");
+  loadFriends();
+  if (friendsRefreshTimer) clearInterval(friendsRefreshTimer);
+  friendsRefreshTimer = setInterval(loadFriends, 15000);
+});
+document.getElementById("friendsBackBtn").addEventListener("click", () => {
+  document.body.classList.remove("friends-open");
+  if (friendsRefreshTimer) { clearInterval(friendsRefreshTimer); friendsRefreshTimer = null; }
+});
+document.getElementById("findFriendBtn").addEventListener("click", searchFriends);
+friendSearchInput.addEventListener("keydown", event => { if (event.key === "Enter") searchFriends(); });
 
 async function loadSoloLeaderboard() {
   const loadId = ++leaderboardLoadId;
@@ -2198,14 +2521,17 @@ async function bootAuth() {
       setStatus("You're signed in. Your game session is saved on this device.");
       await loadPlayerProfile(user);
       startMatchBrowser();
+      if (document.body.classList.contains("friends-open")) loadFriends();
       if (over && !document.getElementById("multiplayerArena")?.classList.contains("show")) submitSoloScore();
       if (document.body.classList.contains("leaderboard-open")) loadLeaderboard();
     } else {
+      if (profileHeartbeatTimer) { clearInterval(profileHeartbeatTimer); profileHeartbeatTimer = null; }
       currentProfile = { displayName: "", avatarDataUrl: "", ringColor: "#61d095" };
       profileCustomizerEl.hidden = true;
       identityEl.textContent = "Not signed in";
       if (stopMatchBrowserListener) { stopMatchBrowserListener(); stopMatchBrowserListener = null; }
       startMatchBrowser();
+      if (document.body.classList.contains("friends-open")) loadFriends();
       if (document.body.classList.contains("leaderboard-open")) loadLeaderboard();
     }
   });
