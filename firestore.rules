@@ -43,7 +43,7 @@ service cloud.firestore {
         && request.resource.data.xp is int && request.resource.data.level is int
         && request.resource.data.lastSeenAt is timestamp && request.resource.data.updatedAt is timestamp
         && request.resource.data.showAchievements is bool && request.resource.data.showTrophies is bool
-        && request.resource.data.isDeveloper == (isOegDeveloper() || resource.data.isDeveloper == true)
+        && request.resource.data.isDeveloper == (isOegDeveloper() || ('isDeveloper' in resource.data && resource.data.isDeveloper == true))
         && (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt'])
           || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt', 'showAchievements', 'showTrophies', 'isDeveloper'])
@@ -62,7 +62,7 @@ service cloud.firestore {
         );
       allow delete: if false;
       match /achievements/{achievementId} {
-        allow read: if signedIn() && (request.auth.uid == playerUid || get(/databases/$(database)/documents/profiles/$(playerUid)).data.showAchievements == true);
+        allow read: if signedIn() && (request.auth.uid == playerUid || (!('showAchievements' in get(/databases/$(database)/documents/profiles/$(playerUid)).data) || get(/databases/$(database)/documents/profiles/$(playerUid)).data.showAchievements == true));
         allow create: if signedIn() && request.auth.uid == playerUid
           && request.resource.data.keys().hasOnly(['uid','achievementId','matchId','developerUid','createdAt'])
           && request.resource.data.uid == playerUid && request.resource.data.achievementId == achievementId
@@ -81,7 +81,7 @@ service cloud.firestore {
         allow update, delete: if false;
       }
       match /trophies/{trophyId} {
-        allow read: if signedIn() && (request.auth.uid == playerUid || get(/databases/$(database)/documents/profiles/$(playerUid)).data.showTrophies == true);
+        allow read: if signedIn() && (request.auth.uid == playerUid || (!('showTrophies' in get(/databases/$(database)/documents/profiles/$(playerUid)).data) || get(/databases/$(database)/documents/profiles/$(playerUid)).data.showTrophies == true));
         allow create: if signedIn() && request.auth.uid == playerUid
           && request.resource.data.keys().hasOnly(['uid','trophyId','matchId','createdAt'])
           && request.resource.data.uid == playerUid && request.resource.data.trophyId == trophyId
