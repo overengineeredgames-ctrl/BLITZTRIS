@@ -3555,7 +3555,10 @@ function spawnNext() {
   current = makePiece(type);
   eyeHint = null;
   // Top-out: once locked blocks occupy the ceiling row, the stack has reached the spawn zone.
-  if (board[0].some(Boolean) || board[1].some(Boolean) || collides(board, current.mat, current.x, current.y)) {
+  // Top-out buffer: end the run as soon as the locked stack reaches the top four rows.
+  // Checking only the first row can leave a playable spawn above a nearly full stack.
+  const stackReachedSpawnZone = board.slice(0, 4).some(row => row.some(Boolean));
+  if (stackReachedSpawnZone || collides(board, current.mat, current.x, current.y)) {
     over = true;
     finalStatsEl.textContent = "Score: " + score + " · Time: " + timerEl.textContent;
     const xpStatusEl = document.getElementById("xpAwardStatus");
