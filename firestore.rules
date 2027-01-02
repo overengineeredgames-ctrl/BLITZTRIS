@@ -69,6 +69,8 @@ service cloud.firestore {
           && achievementId in ['first-match','first-win','dev-match']
           && request.resource.data.matchId is string && request.resource.data.createdAt == request.time
           && exists(/databases/$(database)/documents/multiplayerStats/$(playerUid)/matches/$(request.resource.data.matchId))
+          && (achievementId != 'first-win'
+            || get(/databases/$(database)/documents/multiplayerStats/$(playerUid)/matches/$(request.resource.data.matchId)).data.result == 'win')
           && (achievementId != 'dev-match' || (request.resource.data.developerUid is string
             && request.resource.data.developerUid != playerUid
             && exists(/databases/$(database)/documents/profiles/$(request.resource.data.developerUid))
@@ -85,7 +87,8 @@ service cloud.firestore {
           && request.resource.data.uid == playerUid && request.resource.data.trophyId == trophyId
           && trophyId in ['first-match','first-win','dev-match']
           && request.resource.data.matchId is string && request.resource.data.createdAt == request.time
-          && exists(/databases/$(database)/documents/multiplayerStats/$(playerUid)/matches/$(request.resource.data.matchId));
+          && exists(/databases/$(database)/documents/multiplayerStats/$(playerUid)/matches/$(request.resource.data.matchId))
+          && exists(/databases/$(database)/documents/profiles/$(playerUid)/achievements/$(trophyId));
         allow update, delete: if false;
       }
       match /sprintReplays/{replayId} {
