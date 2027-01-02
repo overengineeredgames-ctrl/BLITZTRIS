@@ -817,7 +817,7 @@ canvas#board { border-radius:0!important; }
         <button class="pill" id="dummyAccountBtn" type="button">CREATE DUMMY ACCOUNT</button>
       </div>
       <div class="account-controls" id="signedInControls" hidden>
-        <button class="pill" id="logoutBtn" type="button">LOG OUT</button>
+        <button class="pill active" id="viewReplaysBtn" type="button">VIEW REPLAYS</button><button class="pill" id="logoutBtn" type="button">LOG OUT</button>
       </div>
     </div>
     <div class="account-status" id="accountStatus" role="status" aria-live="polite">Connect Firebase to enable player accounts.</div>
@@ -845,6 +845,7 @@ canvas#board { border-radius:0!important; }
         <div class="profile-customizer-status" id="profileStatus" role="status" aria-live="polite"></div>
       </div>
     </section>
+    <section id="savedReplaysPanel" class="profile-customizer" hidden aria-label="Saved Sprint replays"><h3>YOUR SPRINT REPLAYS</h3><p>Completed 40-line Sprint runs saved to your account.</p><div id="savedReplaysList" class="friends-list"></div><div id="savedReplaysStatus" class="account-status" role="status" aria-live="polite"></div></section>
   </section>
 
   <div class="main">
@@ -3038,6 +3039,39 @@ function restoreSprintReplayFrame(frame) {
   score = frame.score; lines = frame.lines; queue = frame.queue.slice(); over = false;
   scoreEl.textContent = score; drawNext();
 }
+
+async function saveSprintReplayToAccount() {
+  const user=auth?.currentUser, status=document.getElementById("xpAwardStatus");
+  if(!user||!db||sprintReplayFrames.length<2){status.textContent="Sprint complete. Sign in to save replays to your account.";return;}
+  try {
+    const palette=[...new Set(Object.values(SHAPES).map(shape=>shape.color))];
+    const frames=sprintReplayFrames.map(f=>({t:Math.round(f.t),b:f.board.map(row=>row.map(cell=>cell?palette.indexOf(cell)+1:0).join("")),c:f.current?{type:f.current.type,color:f.current.color,x:f.current.x,y:f.current.y,mat:f.current.mat}:null,s:f.score,l:f.lines,q:f.queue}));
+    const replay={uid:user.uid,seed:sprintSeed,durationMs:Math.round(sprintElapsedMs),score,lines,createdAt:serverTimestamp(),palette,frames};
+    if(JSON.stringify({...replay,createdAt:null}).length>850000) throw new Error("Replay is too large to save.");
+    await addDoc(collection(db,"profiles",user.uid,"sprintReplays"),replay);
+    status.textContent="Sprint complete. Replay saved to your account!";
+  } catch(error){status.textContent="Sprint complete, but replay could not be saved: "+error.message;}
+}
+function decodeSavedReplay(data){return (data.frames||[]).map(f=>({t:f.t,board:f.b.map(row=>Array.from(row,code=>code==="0"?null:data.palette[Number(code)-1])),current:f.c?{...f.c,mat:f.c.mat.map(row=>row.slice())}:null,score:f.s,lines:f.l,queue:f.q.slice()}));}
+async function loadSavedSprintReplays(){
+  const user=auth?.currentUser,root=document.getElementById("savedReplaysList"),status=document.getElementById("savedReplaysStatus");
+  if(!user||!db){status.textContent="Sign in to view saved replays.";return;}
+  root.replaceChildren();status.textContent="Loading your replays…";
+  try{
+    const snap=await getDocs(query(collection(db,"profiles",user.uid,"sprintReplays"),orderBy("createdAt","desc"),limit(30)));
+    if(snap.empty){root.innerHTML='<div class="match-browser-empty">NO SAVED SPRINT REPLAYS YET.</div>';status.textContent="Complete a 40-line Sprint to save your first replay.";return;}
+    snap.forEach(item=>{
+      const data=item.data(),card=document.createElement("div");card.className="friend-card";
+      const info=document.createElement("div");info.className="friend-details";
+      const title=document.createElement("strong");title.textContent=(Number(data.durationMs||0)/1000).toFixed(3)+"s · "+String(data.seed||"SPRINT");
+      const sub=document.createElement("span");sub.textContent=Number(data.lines||0)+" LINES · SCORE "+Number(data.score||0);info.append(title,sub);
+      const watch=document.createElement("button");watch.className="pill active";watch.textContent="WATCH";
+      watch.addEventListener("click",()=>{sprintSeed=String(data.seed||"SAVED");sprintReplayFrames=decodeSavedReplay(data);sprintElapsedMs=Number(data.durationMs||0);startSprintReplay();});
+      card.append(info,watch);root.appendChild(card);
+    });
+    status.textContent="Showing "+snap.size+" saved replays.";
+  }catch(error){status.textContent="Could not load replays: "+error.message;}
+}
 function startSprintReplay() {
   if (sprintReplayFrames.length < 2 || replayPlaying) return;
   replayFinalState = { board:board.map(row=>row.slice()), current:current?{type:current.type,color:current.color,x:current.x,y:current.y,mat:cloneMat(current.mat)}:null, score, lines, queue:queue.slice(), over };
@@ -3052,7 +3086,7 @@ function stopSprintReplay() {
   if (replayFinalState) restoreSprintReplayFrame(replayFinalState);
   over = true; gameOverEl.classList.add("show");
 }
-function finishSprintRun() { if (!sprintActive || sprintFinished) return; sprintFinished=true; over=true; sprintElapsedMs=sprintStarted?performance.now()-sprintStartAt:0; captureSprintReplay(performance.now(), true); timerEl.textContent=(sprintElapsedMs/1000).toFixed(3)+"s"; finalStatsEl.textContent="40 LINES · "+(sprintElapsedMs/1000).toFixed(3)+"s · SEED "+sprintSeed; document.getElementById("xpAwardStatus").textContent="Sprint complete. Your run replay is ready."; document.getElementById("watchReplayBtn").style.display=sprintReplayFrames.length>1?"inline-block":"none"; gameOverEl.classList.add("show"); }
+function finishSprintRun() { if (!sprintActive || sprintFinished) return; sprintFinished=true; over=true; sprintElapsedMs=sprintStarted?performance.now()-sprintStartAt:0; captureSprintReplay(performance.now(), true); timerEl.textContent=(sprintElapsedMs/1000).toFixed(3)+"s"; finalStatsEl.textContent="40 LINES · "+(sprintElapsedMs/1000).toFixed(3)+"s · SEED "+sprintSeed; document.getElementById("xpAwardStatus").textContent="Sprint complete. Saving replay…"; saveSprintReplayToAccount(); document.getElementById("watchReplayBtn").style.display=sprintReplayFrames.length>1?"inline-block":"none"; gameOverEl.classList.add("show"); }
 
 function applyDeviceMode() {
   document.body.classList.toggle("mode-mobile", isMobile);
@@ -3900,6 +3934,7 @@ function startSprint(useDaily) {
 }
 document.getElementById("restartBtn").addEventListener("click", () => sprintActive ? startSprint(document.getElementById("sprintSeedInput").value.trim()==="") : startRun(mode));
 document.getElementById("watchReplayBtn").addEventListener("click", startSprintReplay);
+document.getElementById("viewReplaysBtn").addEventListener("click",()=>{const panel=document.getElementById("savedReplaysPanel");panel.hidden=!panel.hidden;if(!panel.hidden)loadSavedSprintReplays();});
 document.getElementById("exitReplayBtn").addEventListener("click", stopSprintReplay);
 document.getElementById("retryBtn").addEventListener("click", () => sprintActive ? startSprint(document.getElementById("sprintSeedInput").value.trim()==="") : startRun(mode));
 document.getElementById("tLeft").addEventListener("click", () => { beginSprintClock(); tryMove(-1, 0); });
