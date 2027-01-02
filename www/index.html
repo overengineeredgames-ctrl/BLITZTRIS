@@ -3619,6 +3619,10 @@ function lockPieceAt(px, py) {
   lines += res.cleared;
   lastRatingEl.textContent = tag + " LOCK: +" + gain;
   resetPhaseState();
+  // BLITZTRIS top-out rule: if any locked block remains in the ceiling row
+  // after line clears, the run ends immediately. Checking after clears avoids
+  // ending a run when the top row was completed and successfully cleared.
+  if (board[0].some(Boolean)) { endRun(); return; }
   if (sprintActive && lines >= 40) { finishSprintRun(); return; }
   if (mode === "Hard") {
     hardSlotIndex = (hardSlotIndex + 1) % ITEM_ORDER.length;
