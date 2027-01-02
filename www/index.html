@@ -656,6 +656,8 @@ canvas#board { border-radius:0!important; }
     <button class="pill" id="soloChoiceBack" type="button">← MAIN MENU</button>
     <h2>CHOOSE YOUR SOLO MODE</h2>
     <p>How do you want to play?</p>
+    <input id="sprintSeedInput" type="text" maxlength="32" placeholder="Custom Sprint seed (optional — leave blank for Daily)" aria-label="Custom Sprint seed" style="width:100%;max-width:440px;align-self:center;background:#020817;color:#e8f1ff;border:1px solid #1e427d;border-radius:7px;padding:10px 12px;font:700 12px ui-monospace,monospace;">
+    <span class="sprint-meta" id="sprintMeta" style="text-align:center;">Leave the seed blank to use today's Daily Sprint.</span>
     <div class="solo-choice-actions">
       <button class="menu-btn primary" id="soloNormalBtn" type="button">
         <strong>NORMAL MODE</strong><span>Play the classic game. Choose Easy, Normal or Hard once you enter.</span>
@@ -797,13 +799,6 @@ canvas#board { border-radius:0!important; }
   </div>
 
 
-  <section class="sprint-panel" aria-label="Sprint mode">
-    <strong>40-LINE SPRINT</strong>
-    <input id="sprintSeedInput" type="text" maxlength="32" placeholder="Custom seed (optional)" aria-label="Custom sprint seed">
-    <button class="pill active" id="dailySprintBtn" type="button">DAILY SPRINT</button>
-    <button class="pill" id="customSprintBtn" type="button">CUSTOM SPRINT</button>
-    <span class="sprint-meta" id="sprintMeta">Choose a difficulty above. Daily seed rotates at UTC midnight.</span>
-  </section>
 
   <section class="account-panel" id="accountPanel" aria-label="Player account">
     <div class="account-head">
@@ -942,8 +937,9 @@ document.getElementById("soloNormalBtn").addEventListener("click", () => {
   startOverlayEl.classList.add("show");
 });
 document.getElementById("soloSprintBtn").addEventListener("click", () => {
+  const customSeed = document.getElementById("sprintSeedInput").value.trim();
   document.body.classList.remove("menu-screen", "solo-choice-open", "profile-open");
-  startSprint(true);
+  startSprint(customSeed === "");
 });
 document.getElementById("menuMultiplayer").addEventListener("click", () => {
   document.body.classList.remove("profile-open");
@@ -3857,8 +3853,6 @@ function startSprint(useDaily) {
   document.getElementById("xpAwardStatus").textContent="Sprint mode · 40 lines · items disabled";
   sprintMetaEl.textContent=(useDaily?"DAILY":"CUSTOM")+" · "+mode+" · SEED "+sprintSeed+" · timer starts on first move";
 }
-document.getElementById("dailySprintBtn").addEventListener("click",()=>startSprint(true));
-document.getElementById("customSprintBtn").addEventListener("click",()=>startSprint(false));
 document.getElementById("restartBtn").addEventListener("click", () => sprintActive ? startSprint(document.getElementById("sprintSeedInput").value.trim()==="") : startRun(mode));
 document.getElementById("retryBtn").addEventListener("click", () => sprintActive ? startSprint(document.getElementById("sprintSeedInput").value.trim()==="") : startRun(mode));
 document.getElementById("tLeft").addEventListener("click", () => { beginSprintClock(); tryMove(-1, 0); });
