@@ -1,8 +1,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
-      return request.auth != null;
+    function signedIn() { return request.auth != null; }
+    function isOegDeveloper() {
+      return signedIn() && request.auth.token.email == 'over.engineered.games@gmail.com'
+        && request.auth.token.email_verified == true;
     }
 
     function validUsername(username) {
@@ -23,24 +25,28 @@ service cloud.firestore {
     match /profiles/{playerUid} {
       allow read: if true;
       allow create: if signedIn() && request.auth.uid == playerUid
-        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt'])
-        && request.resource.data.keys().hasAll(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt', 'showAchievements', 'showTrophies', 'isDeveloper'])
+        && request.resource.data.keys().hasAll(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt', 'showAchievements', 'showTrophies', 'isDeveloper'])
         && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 24
         && request.resource.data.avatarDataUrl is string && request.resource.data.avatarDataUrl.size() <= 400000
         && request.resource.data.ringColor is string && request.resource.data.ringColor.matches('^#[0-9a-fA-F]{6}$')
         && request.resource.data.xp == 0 && request.resource.data.level == 1 && request.resource.data.lastXpAwardId == ''
+        && request.resource.data.showAchievements is bool && request.resource.data.showTrophies is bool
+        && request.resource.data.isDeveloper == isOegDeveloper()
         && request.resource.data.updatedAt == request.time && request.resource.data.lastSeenAt == request.time;
       allow update: if signedIn() && request.auth.uid == playerUid
-        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt'])
-        && request.resource.data.keys().hasAll(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt', 'showAchievements', 'showTrophies', 'isDeveloper'])
+        && request.resource.data.keys().hasAll(['displayName', 'avatarDataUrl', 'ringColor', 'xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt', 'showAchievements', 'showTrophies', 'isDeveloper'])
         && request.resource.data.displayName is string && request.resource.data.displayName.size() >= 1 && request.resource.data.displayName.size() <= 24
         && request.resource.data.avatarDataUrl is string && request.resource.data.avatarDataUrl.size() <= 400000
         && request.resource.data.ringColor is string && request.resource.data.ringColor.matches('^#[0-9a-fA-F]{6}$')
         && request.resource.data.xp is int && request.resource.data.level is int
         && request.resource.data.lastSeenAt is timestamp && request.resource.data.updatedAt is timestamp
+        && request.resource.data.showAchievements is bool && request.resource.data.showTrophies is bool
+        && request.resource.data.isDeveloper == (isOegDeveloper() || ('isDeveloper' in resource.data && resource.data.isDeveloper == true))
         && (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeenAt'])
-          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt'])
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatarDataUrl', 'ringColor', 'updatedAt', 'lastSeenAt', 'showAchievements', 'showTrophies', 'isDeveloper'])
             && request.resource.data.updatedAt == request.time && request.resource.data.lastSeenAt == request.time)
           || (!('xp' in resource.data)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['xp', 'level', 'lastXpAwardId', 'updatedAt', 'lastSeenAt'])
@@ -55,6 +61,36 @@ service cloud.firestore {
             && request.resource.data.xp == resource.data.xp + getAfter(/databases/$(database)/documents/profiles/$(playerUid)/xpAwards/$(request.resource.data.lastXpAwardId)).data.xp)
         );
       allow delete: if false;
+      match /achievements/{achievementId} {
+        allow read: if signedIn() && (request.auth.uid == playerUid || (!('showAchievements' in get(/databases/$(database)/documents/profiles/$(playerUid)).data) || get(/databases/$(database)/documents/profiles/$(playerUid)).data.showAchievements == true));
+        allow create: if signedIn() && request.auth.uid == playerUid
+          && request.resource.data.keys().hasOnly(['uid','achievementId','matchId','developerUid','createdAt'])
+          && request.resource.data.uid == playerUid && request.resource.data.achievementId == achievementId
+          && achievementId in ['first-match','first-win','dev-match']
+          && request.resource.data.matchId is string && request.resource.data.createdAt == request.time
+          && exists(/databases/$(database)/documents/multiplayerStats/$(playerUid)/matches/$(request.resource.data.matchId))
+          && (achievementId != 'first-win'
+            || get(/databases/$(database)/documents/multiplayerStats/$(playerUid)/matches/$(request.resource.data.matchId)).data.result == 'win')
+          && (achievementId != 'dev-match' || (request.resource.data.developerUid is string
+            && request.resource.data.developerUid != playerUid
+            && exists(/databases/$(database)/documents/profiles/$(request.resource.data.developerUid))
+            && get(/databases/$(database)/documents/profiles/$(request.resource.data.developerUid)).data.isDeveloper == true
+            && exists(/databases/$(database)/documents/matches/$(request.resource.data.matchId))
+            && playerUid in get(/databases/$(database)/documents/matches/$(request.resource.data.matchId)).data.players
+            && request.resource.data.developerUid in get(/databases/$(database)/documents/matches/$(request.resource.data.matchId)).data.players));
+        allow update, delete: if false;
+      }
+      match /trophies/{trophyId} {
+        allow read: if signedIn() && (request.auth.uid == playerUid || (!('showTrophies' in get(/databases/$(database)/documents/profiles/$(playerUid)).data) || get(/databases/$(database)/documents/profiles/$(playerUid)).data.showTrophies == true));
+        allow create: if signedIn() && request.auth.uid == playerUid
+          && request.resource.data.keys().hasOnly(['uid','trophyId','matchId','createdAt'])
+          && request.resource.data.uid == playerUid && request.resource.data.trophyId == trophyId
+          && trophyId in ['first-match','first-win','dev-match']
+          && request.resource.data.matchId is string && request.resource.data.createdAt == request.time
+          && exists(/databases/$(database)/documents/multiplayerStats/$(playerUid)/matches/$(request.resource.data.matchId))
+          && exists(/databases/$(database)/documents/profiles/$(playerUid)/achievements/$(trophyId));
+        allow update, delete: if false;
+      }
       match /sprintReplays/{replayId} {
         allow read: if signedIn() && request.auth.uid == playerUid;
         allow create: if signedIn() && request.auth.uid == playerUid
