@@ -643,73 +643,82 @@ canvas#board { border-radius:0!important; }
 }
 
 
-  /* Mobile-first play controls: large thumb targets and a stacked game layout. */
+  /* Mobile gameplay layout: board, controls, then stats/shop. */
   @media (max-width: 600px) {
     body.mode-mobile { padding: 6px 7px 18px; gap: 9px; }
-    body.mode-mobile .main {
-      flex-direction: column;
-      align-items: center;
-      gap: 9px;
-    }
+    body.mode-mobile .main { display: contents; }
     body.mode-mobile .board-shell {
+      order: 1;
       width: min(100%, 390px);
       padding: 4px;
       border-radius: 10px;
     }
     body.mode-mobile canvas#board { max-width: 100%; height: auto; }
-    body.mode-mobile .sidebar {
-      width: 100%;
-      max-width: 440px;
-      min-width: 0;
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 7px;
-    }
-    body.mode-mobile .sidebar .card { min-width: 0; padding: 9px; }
-    body.mode-mobile .sidebar .card:nth-child(3),
-    body.mode-mobile .sidebar .keybinds-card { grid-column: 1 / -1; }
-    body.mode-mobile .item-list { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
-    body.mode-mobile .item-btn { min-height: 58px; padding: 10px; }
     body.mode-mobile .touch-pad {
-      position: sticky;
-      bottom: 0;
-      z-index: 20;
+      order: 2;
       width: 100%;
       max-width: 440px;
-      grid-template-columns: repeat(3, minmax(0,1fr));
-      gap: 9px;
-      padding: 9px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0,1fr));
+      grid-template-areas:
+        "left left rotate rotate"
+        "down down drop drop"
+        "right right swap swap";
+      gap: 8px;
+      padding: 8px;
       margin: 0 auto;
-      background: rgba(4, 10, 23, .96);
+      background: rgba(4,10,23,.96);
       border: 1px solid #1e427d;
       border-radius: 16px;
-      box-shadow: 0 -8px 24px rgba(0,0,0,.35);
-      padding-bottom: max(9px, env(safe-area-inset-bottom));
+      box-shadow: 0 6px 22px rgba(0,0,0,.3);
     }
-    body.mode-mobile .touch-btn {
-      min-height: 64px;
-      border-radius: 14px;
-      padding: 12px 5px;
+    body.mode-mobile #tLeft { grid-area: left; }
+    body.mode-mobile #tRight { grid-area: right; }
+    body.mode-mobile #tDown { grid-area: down; }
+    body.mode-mobile #tRotate { grid-area: rotate; }
+    body.mode-mobile #tDrop { grid-area: drop; }
+    body.mode-mobile #tSwap { grid-area: swap; }
+    body.mode-mobile .touch-btn,
+    body.mode-mobile .touch-btn.wide {
+      grid-column: auto;
+      min-height: 62px;
+      border-radius: 13px;
+      padding: 12px 6px;
       font-size: 14px;
       letter-spacing: .02em;
-      touch-action: none;
+      touch-action: manipulation;
     }
-    body.mode-mobile .touch-btn.wide {
-      grid-column: span 3;
-      min-height: 62px;
+    body.mode-mobile #tDrop {
+      min-height: 70px;
+      background: linear-gradient(135deg,#075985,#1d4ed8);
+      border-color: #38bdf8;
       font-size: 15px;
     }
     body.mode-mobile .touch-btn:active {
       transform: scale(.96);
       box-shadow: 0 0 14px rgba(56,189,248,.35);
     }
+    body.mode-mobile .sidebar {
+      order: 3;
+      width: 100%;
+      max-width: 440px;
+      min-width: 0;
+      display: grid;
+      grid-template-columns: repeat(2,minmax(0,1fr));
+      gap: 7px;
+    }
+    body.mode-mobile .sidebar .card { min-width: 0; padding: 9px; }
+    body.mode-mobile .sidebar .card:nth-child(3),
+    body.mode-mobile .sidebar .keybinds-card { grid-column: 1 / -1; }
+    body.mode-mobile .item-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+    body.mode-mobile .item-btn { min-height: 58px; padding: 10px; }
+    body.mode-mobile .score-val { font-size: 22px; }
     body.mode-mobile .menu-btn,
     body.mode-mobile .pill,
     body.mode-mobile .item-btn { min-height: 48px; }
     body.mode-mobile .solo-choice-actions .menu-btn,
     body.mode-mobile .difficulty-choice-actions .menu-btn { min-height: 86px; }
   }
-
 </style>
 </head>
 <body>
