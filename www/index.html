@@ -3778,13 +3778,13 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (awaitingStart || countdownEndsAt > 0) return;
+  if (over) return;
   if (sprintActive) beginSprintClock();
   if (e.code === "Digit1") return triggerItem("clock");
   if (e.code === "Digit2") return triggerItem("eye");
   if (e.code === "Digit3") return triggerItem("phase");
   if (e.code === "Digit4") return triggerItem("antigrav");
   if (e.code === "Digit5") return triggerItem("swap");
-  if (over) return;
 
   if (antiGravActive) {
     if (e.code === "ArrowLeft" || e.code === "KeyA") {
@@ -3859,7 +3859,7 @@ function loop(now) {
   if (!over && gameStarted && !document.body.classList.contains("menu-screen")) {
     if (sprintActive) { if (sprintStarted && !sprintFinished) { sprintElapsedMs=now-sprintStartAt; timerEl.textContent=(sprintElapsedMs/1000).toFixed(3)+"s"; } }
     else timerEl.textContent = formatTime(now - runStart);
-    if (!antiGravActive) {
+    if (!antiGravActive && (!sprintActive || sprintStarted)) {
       let interval = MODES[mode].baseDropMs;
       if (phaseActive) interval *= 0.34;
       if (now < slowUntil) interval *= 2.5;
