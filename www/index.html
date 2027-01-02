@@ -420,7 +420,7 @@
   .profile-editor-fields label { display:grid; gap:5px; color:var(--oeg-muted); font-size:10px; font-weight:800; letter-spacing:.08em; }
   .profile-editor-fields .profile-name-field { grid-column:1 / -1; }
   .profile-editor-fields input[type="color"] { width:45px; height:38px; padding:3px; border:1px solid var(--oeg-line); background:#101710; }
-  .profile-avatar { width:48px; height:48px; flex:0 0 auto; display:grid; place-items:center; overflow:hidden; border:3px solid var(--profile-ring,#61d095); border-radius:50%; background:#19251c; color:#f3f5eb; font-weight:900; }
+  .profile-avatar { position:relative; width:48px; height:48px; flex:0 0 auto; display:grid; place-items:center; overflow:visible; border:3px solid var(--profile-ring,#61d095); border-radius:50%; background:#19251c; color:#f3f5eb; font-weight:900; }\n  .profile-avatar img { border-radius:50%; }\n  .profile-avatar.is-developer::after { content:"DEV"; position:absolute; z-index:2; top:-5px; right:-15px; padding:3px 5px; border:1px solid #fef08a; border-radius:4px; background:linear-gradient(135deg,#facc15,#b45309); color:#241500; font:900 8px/1 system-ui,sans-serif; letter-spacing:.07em; box-shadow:0 2px 7px #0009; transform:rotate(8deg); }
   .profile-avatar img { width:100%; height:100%; object-fit:cover; }
   .profile-editor .profile-avatar { width:68px; height:68px; font-size:25px; }
   .profile-player-name { min-width:0; display:flex; align-items:center; gap:8px; overflow:hidden; }
@@ -1969,7 +1969,7 @@ function renderProfileAvatar(element, profile = {}, displayName = "PLAYER") {
   if (!element) return;
   element.replaceChildren();
   const ringColor = /^#[0-9a-f]{6}$/i.test(profile.ringColor || "") ? profile.ringColor : "#61d095";
-  element.style.setProperty("--profile-ring", ringColor);
+  element.style.setProperty("--profile-ring", ringColor);\n  element.classList.toggle("is-developer", profile.isDeveloper === true);
   if (typeof profile.avatarDataUrl === "string" && profile.avatarDataUrl.startsWith("data:image/")) {
     const image = document.createElement("img");
     image.src = profile.avatarDataUrl;
