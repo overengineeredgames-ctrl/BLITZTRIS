@@ -55,6 +55,20 @@ service cloud.firestore {
             && request.resource.data.xp == resource.data.xp + getAfter(/databases/$(database)/documents/profiles/$(playerUid)/xpAwards/$(request.resource.data.lastXpAwardId)).data.xp)
         );
       allow delete: if false;
+      match /sprintReplays/{replayId} {
+        allow read: if signedIn() && request.auth.uid == playerUid;
+        allow create: if signedIn() && request.auth.uid == playerUid
+          && request.resource.data.keys().hasOnly(['uid', 'seed', 'durationMs', 'score', 'lines', 'createdAt', 'palette', 'frames'])
+          && request.resource.data.uid == playerUid
+          && request.resource.data.seed is string && request.resource.data.seed.size() >= 1 && request.resource.data.seed.size() <= 32
+          && request.resource.data.durationMs is int && request.resource.data.durationMs >= 0 && request.resource.data.durationMs <= 86400000
+          && request.resource.data.score is int && request.resource.data.score >= 0
+          && request.resource.data.lines == 40
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.palette is list && request.resource.data.palette.size() <= 16
+          && request.resource.data.frames is list && request.resource.data.frames.size() >= 2 && request.resource.data.frames.size() <= 2000;
+        allow update, delete: if false;
+      }
       match /xpAwards/{awardId} {
         allow read: if signedIn() && request.auth.uid == playerUid;
         allow create: if signedIn() && request.auth.uid == playerUid
