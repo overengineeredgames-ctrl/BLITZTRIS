@@ -660,11 +660,11 @@ canvas#board { border-radius:0!important; }
       width: min(100%, 340px);
       max-width: 340px;
       display: grid;
-      grid-template-columns: repeat(2, minmax(0,1fr));
+      grid-template-columns: repeat(4, minmax(0,1fr));
       grid-template-areas:
-        "rotate left"
-        "drop right"
-        "swap down";
+        "rotate rotate left right"
+        "swap swap soft soft"
+        "drop drop . .";
       gap: 5px;
       padding: 5px;
       margin: 0 auto;
@@ -675,7 +675,7 @@ canvas#board { border-radius:0!important; }
     }
     body.mode-mobile #tLeft { grid-area: left; }
     body.mode-mobile #tRight { grid-area: right; }
-    body.mode-mobile #tDown { grid-area: down; }
+    body.mode-mobile #tDown { grid-area: soft; }
     body.mode-mobile #tRotate { grid-area: rotate; }
     body.mode-mobile #tDrop { grid-area: drop; }
     body.mode-mobile #tSwap { grid-area: swap; }
