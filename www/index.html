@@ -133,11 +133,11 @@
     transform: translate(-50%, -50%) scale(1.06);
   }
   .overlay {
-    position: absolute;
-    inset: 6px;
-    z-index: 20;
+    position: fixed;
+    inset: 8px;
+    z-index: 99999;
     pointer-events: auto;
-    background: rgba(2, 6, 14, 0.94);
+    background: rgba(2, 6, 14, 0.97);
     border-radius: 6px;
     display: none;
     flex-direction: column;
@@ -3550,36 +3550,41 @@ window.applyBlitzAttack = function(type, attackerName) {
   }
 };
 
+function stackReachedSpawnZone() {
+  return board.slice(0, 4).some(row => row.some(Boolean));
+}
+
+function endRun() {
+  if (over) return;
+  over = true;
+  current = null;
+  finalStatsEl.textContent = "Score: " + score + " · Time: " + timerEl.textContent;
+  const xpStatusEl = document.getElementById("xpAwardStatus");
+  xpStatusEl.textContent = auth?.currentUser ? "Saving XP…" : "Sign in to save XP from this run.";
+  gameOverEl.classList.add("show");
+  if (!sprintActive && !document.getElementById("multiplayerArena")?.classList.contains("show") && auth?.currentUser) {
+    awardPlayerXP(score, 1, soloRunId || ("solo_" + Date.now().toString(36))).then(result => {
+      xpStatusEl.textContent = result ? (result.already ? "XP was already awarded for this run." : "+" + result.earnedXP + " XP EARNED") : "XP could not be saved.";
+    }).catch(error => {
+      xpStatusEl.textContent = "XP SAVE FAILED: " + (error.code || error.message || "Unknown Firebase error");
+      console.error("BLITZTRIS XP award failed:", error);
+    });
+  }
+  if (!sprintActive && document.getElementById("multiplayerArena")?.classList.contains("show") && typeof window.publishBlitzBoard === "function") {
+    window.publishBlitzBoard("out");
+  } else if (!sprintActive) {
+    submitSoloScore();
+  }
+}
+
 function spawnNext() {
   ensureQueue();
   const type = queue.shift();
   ensureQueue();
   current = makePiece(type);
   eyeHint = null;
-  // Top-out: once locked blocks occupy the ceiling row, the stack has reached the spawn zone.
-  // Top-out buffer: end the run as soon as the locked stack reaches the top four rows.
-  // Checking only the first row can leave a playable spawn above a nearly full stack.
-  const stackReachedSpawnZone = board.slice(0, 4).some(row => row.some(Boolean));
-  if (stackReachedSpawnZone || collides(board, current.mat, current.x, current.y)) {
-    over = true;
-    finalStatsEl.textContent = "Score: " + score + " · Time: " + timerEl.textContent;
-    const xpStatusEl = document.getElementById("xpAwardStatus");
-    xpStatusEl.textContent = auth?.currentUser ? "Saving XP…" : "Sign in to save XP from this run.";
-    gameOverEl.classList.add("show");
-    if (!sprintActive && !document.getElementById("multiplayerArena")?.classList.contains("show") && auth?.currentUser) {
-      awardPlayerXP(score, 1, soloRunId || ("solo_" + Date.now().toString(36))).then(result => {
-        xpStatusEl.textContent = result ? (result.already ? "XP was already awarded for this run." : "+" + result.earnedXP + " XP EARNED") : "XP could not be saved.";
-      }).catch(error => {
-        xpStatusEl.textContent = "XP SAVE FAILED: " + (error.code || error.message || "Unknown Firebase error");
-        console.error("BLITZTRIS XP award failed:", error);
-      });
-    }
-    if (!sprintActive && document.getElementById("multiplayerArena")?.classList.contains("show") && typeof window.publishBlitzBoard === "function") {
-      window.publishBlitzBoard("out");
-    } else if (!sprintActive) {
-      submitSoloScore();
-    }
-  }
+  if (stackReachedSpawnZone() || collides(board, current.mat, current.x, current.y)) endRun();
+
 }
 
 function resetPhaseState() {
@@ -3605,6 +3610,7 @@ function lockPieceAt(px, py) {
   }
   board = res.board;
   score += gain;
+  if (stackReachedSpawnZone()) { endRun(); return; }
   lines += res.cleared;
   lastRatingEl.textContent = tag + " LOCK: +" + gain;
   resetPhaseState();
