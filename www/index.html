@@ -78,6 +78,10 @@
     border-color: #38bdf8;
     box-shadow: 0 0 10px rgba(56, 189, 248, 0.45);
   }
+  .sprint-panel { width:100%; max-width:780px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 12px; background:#081120; border:1px solid #164e75; border-radius:12px; }
+  .sprint-panel strong { color:#7dd3fc; font-size:12px; letter-spacing:.08em; }
+  .sprint-panel input { min-width:120px; width:150px; background:#020817; color:#e8f1ff; border:1px solid #1e427d; border-radius:7px; padding:7px 9px; font:700 12px ui-monospace,monospace; }
+  .sprint-meta { color:#93c5fd; font:11px ui-monospace,monospace; flex-basis:100%; }
   .main {
     width: 100%;
     max-width: 780px;
@@ -771,6 +775,14 @@ canvas#board { border-radius:0!important; }
     </div>
   </div>
 
+
+  <section class="sprint-panel" aria-label="Sprint mode">
+    <strong>40-LINE SPRINT</strong>
+    <input id="sprintSeedInput" type="text" maxlength="32" placeholder="Custom seed (optional)" aria-label="Custom sprint seed">
+    <button class="pill active" id="dailySprintBtn" type="button">DAILY SPRINT</button>
+    <button class="pill" id="customSprintBtn" type="button">CUSTOM SPRINT</button>
+    <span class="sprint-meta" id="sprintMeta">Choose a difficulty above. Daily seed rotates at UTC midnight.</span>
+  </section>
 
   <section class="account-panel" id="accountPanel" aria-label="Player account">
     <div class="account-head">
@@ -2973,6 +2985,14 @@ let comboTimeout = 0;
 let usedItems = {};
 let hardSlotIndex = 0;
 let hardBoughtThisLock = false;
+let sprintActive = false, sprintStarted = false, sprintFinished = false;
+let sprintSeed = "", sprintRngState = 0, sprintStartAt = 0, sprintElapsedMs = 0;
+const sprintMetaEl = document.getElementById("sprintMeta");
+function dailySprintSeed() { return "BLITZ-" + new Date().toISOString().slice(0,10).replace(/-/g,""); }
+function hashSprintSeed(value) { let h=2166136261; for (let i=0;i<value.length;i++) { h ^= value.charCodeAt(i); h=Math.imul(h,16777619); } return h>>>0; }
+function sprintRandom() { sprintRngState=(sprintRngState+0x6D2B79F5)>>>0; let t=sprintRngState; t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; }
+function beginSprintClock() { if (sprintActive && !sprintStarted && !sprintFinished) { sprintStarted=true; sprintStartAt=performance.now(); } }
+function finishSprintRun() { if (!sprintActive || sprintFinished) return; sprintFinished=true; over=true; sprintElapsedMs=sprintStarted?performance.now()-sprintStartAt:0; timerEl.textContent=(sprintElapsedMs/1000).toFixed(3)+"s"; finalStatsEl.textContent="40 LINES · "+(sprintElapsedMs/1000).toFixed(3)+"s · SEED "+sprintSeed; document.getElementById("xpAwardStatus").textContent="Sprint complete. Leaderboards and replays are the next milestone."; gameOverEl.classList.add("show"); }
 
 function applyDeviceMode() {
   document.body.classList.toggle("mode-mobile", isMobile);
@@ -3018,13 +3038,13 @@ function uniqueRotations(mat) {
 }
 
 function refillBag() {
-  const size = MODES[mode].bagSize;
+  const size = sprintActive ? 7 : MODES[mode].bagSize;
   const items = BASE_TYPES.slice();
   while (items.length < size) {
-    items.push(BASE_TYPES[Math.floor(Math.random() * BASE_TYPES.length)]);
+    items.push(BASE_TYPES[Math.floor((sprintActive ? sprintRandom() : Math.random()) * BASE_TYPES.length)]);
   }
   for (let i = items.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor((sprintActive ? sprintRandom() : Math.random()) * (i + 1));
     const tmp = items[i];
     items[i] = items[j];
     items[j] = tmp;
@@ -3295,7 +3315,7 @@ function spawnNext() {
     const xpStatusEl = document.getElementById("xpAwardStatus");
     xpStatusEl.textContent = auth?.currentUser ? "Saving XP…" : "Sign in to save XP from this run.";
     gameOverEl.classList.add("show");
-    if (!document.getElementById("multiplayerArena")?.classList.contains("show") && auth?.currentUser) {
+    if (!sprintActive && !document.getElementById("multiplayerArena")?.classList.contains("show") && auth?.currentUser) {
       awardPlayerXP(score, 1, soloRunId || ("solo_" + Date.now().toString(36))).then(result => {
         xpStatusEl.textContent = result ? (result.already ? "XP was already awarded for this run." : "+" + result.earnedXP + " XP EARNED") : "XP could not be saved.";
       }).catch(error => {
@@ -3303,9 +3323,9 @@ function spawnNext() {
         console.error("BLITZTRIS XP award failed:", error);
       });
     }
-    if (document.getElementById("multiplayerArena")?.classList.contains("show") && typeof window.publishBlitzBoard === "function") {
+    if (!sprintActive && document.getElementById("multiplayerArena")?.classList.contains("show") && typeof window.publishBlitzBoard === "function") {
       window.publishBlitzBoard("out");
-    } else {
+    } else if (!sprintActive) {
       submitSoloScore();
     }
   }
@@ -3337,6 +3357,7 @@ function lockPieceAt(px, py) {
   lines += res.cleared;
   lastRatingEl.textContent = tag + " LOCK: +" + gain;
   resetPhaseState();
+  if (sprintActive && lines >= 40) { finishSprintRun(); return; }
   if (mode === "Hard") {
     hardSlotIndex = (hardSlotIndex + 1) % ITEM_ORDER.length;
     hardBoughtThisLock = false;
@@ -3400,7 +3421,7 @@ function launchAntiGravBlock(idx) {
 }
 
 function triggerItem(id) {
-  if (over || !current) return;
+  if (sprintActive || over || !current) return;
   if (usedItems[id]) return;
   if (mode === "Hard") {
     if (hardBoughtThisLock || ITEM_ORDER[hardSlotIndex] !== id) return;
@@ -3507,6 +3528,7 @@ function tryMove(dx, dy) {
 
 function tryRotate() {
   if (over || !current || antiGravActive) return;
+  beginSprintClock();
   const rot = rotateMat(current.mat);
   for (const k of [0, -1, 1, -2, 2]) {
     const ok = phaseActive
@@ -3522,6 +3544,7 @@ function tryRotate() {
 
 function hardDrop() {
   if (over || !current) return;
+  beginSprintClock();
   if (antiGravActive) {
     launchAntiGravBlock(antiGravCursor);
     return;
@@ -3537,7 +3560,8 @@ function hardDrop() {
   dropAcc = 0;
 }
 
-function startRun(newMode) {
+function startRun(newMode, keepSprint = false) {
+  if (!keepSprint) { sprintActive = false; sprintStarted = false; sprintFinished = false; sprintSeed = ""; }
   if (newMode) mode = newMode;
   gameStarted = true;
   awaitingStart = false;
@@ -3754,12 +3778,13 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (awaitingStart || countdownEndsAt > 0) return;
+  if (over) return;
+  if (sprintActive) beginSprintClock();
   if (e.code === "Digit1") return triggerItem("clock");
   if (e.code === "Digit2") return triggerItem("eye");
   if (e.code === "Digit3") return triggerItem("phase");
   if (e.code === "Digit4") return triggerItem("antigrav");
   if (e.code === "Digit5") return triggerItem("swap");
-  if (over) return;
 
   if (antiGravActive) {
     if (e.code === "ArrowLeft" || e.code === "KeyA") {
@@ -3791,13 +3816,25 @@ deviceToggleBtn.addEventListener("click", () => {
   isMobile = !isMobile;
   applyDeviceMode();
 });
-document.getElementById("restartBtn").addEventListener("click", () => startRun(mode));
-document.getElementById("retryBtn").addEventListener("click", () => startRun(mode));
-document.getElementById("tLeft").addEventListener("click", () => tryMove(-1, 0));
-document.getElementById("tRight").addEventListener("click", () => tryMove(1, 0));
-document.getElementById("tRotate").addEventListener("click", tryRotate);
+function startSprint(useDaily) {
+  const custom=document.getElementById("sprintSeedInput").value.trim();
+  sprintSeed=useDaily?dailySprintSeed():(custom||dailySprintSeed());
+  sprintActive=true; sprintStarted=false; sprintFinished=false; sprintRngState=hashSprintSeed(sprintSeed); sprintStartAt=0; sprintElapsedMs=0;
+  startRun(mode, true);
+  sprintActive=true; sprintStarted=false; sprintFinished=false; runStart=0; timerEl.textContent="0.000s";
+  document.getElementById("xpAwardStatus").textContent="Sprint mode · 40 lines · items disabled";
+  sprintMetaEl.textContent=(useDaily?"DAILY":"CUSTOM")+" · "+mode+" · SEED "+sprintSeed+" · timer starts on first move";
+}
+document.getElementById("dailySprintBtn").addEventListener("click",()=>startSprint(true));
+document.getElementById("customSprintBtn").addEventListener("click",()=>startSprint(false));
+document.getElementById("restartBtn").addEventListener("click", () => sprintActive ? startSprint(document.getElementById("sprintSeedInput").value.trim()==="") : startRun(mode));
+document.getElementById("retryBtn").addEventListener("click", () => sprintActive ? startSprint(document.getElementById("sprintSeedInput").value.trim()==="") : startRun(mode));
+document.getElementById("tLeft").addEventListener("click", () => { beginSprintClock(); tryMove(-1, 0); });
+document.getElementById("tRight").addEventListener("click", () => { beginSprintClock(); tryMove(1, 0); });
+document.getElementById("tRotate").addEventListener("click", () => { beginSprintClock(); tryRotate(); });
 document.getElementById("tDown").addEventListener("click", () => {
   if (over || !current) return;
+  beginSprintClock();
   if (phaseActive) stepPhaseDown();
   else if (!tryMove(0, 1)) lockPieceAt(current.x, current.y);
 });
@@ -3820,8 +3857,9 @@ function loop(now) {
     }
   }
   if (!over && gameStarted && !document.body.classList.contains("menu-screen")) {
-    timerEl.textContent = formatTime(now - runStart);
-    if (!antiGravActive) {
+    if (sprintActive) { if (sprintStarted && !sprintFinished) { sprintElapsedMs=now-sprintStartAt; timerEl.textContent=(sprintElapsedMs/1000).toFixed(3)+"s"; } }
+    else timerEl.textContent = formatTime(now - runStart);
+    if (!antiGravActive && (!sprintActive || sprintStarted)) {
       let interval = MODES[mode].baseDropMs;
       if (phaseActive) interval *= 0.34;
       if (now < slowUntil) interval *= 2.5;
