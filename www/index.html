@@ -2279,7 +2279,7 @@ async function openPlayerProfile(uid, fallbackProfile = {}) {
     const awards=await loadAwards(uid,{achievements:profile.showAchievements!==false,trophies:profile.showTrophies!==false});
     const multiplayerStats = statsSnap.exists() ? statsSnap.data() : {};
     const displayName = profileLabel(profile, profileLabel(fallbackProfile, "PLAYER"));
-    name.textContent = displayName;
+    name.textContent = displayName + (profile.isDeveloper === true ? " · OEG DEV" : "");
     renderProfileAvatar(avatar, profile, displayName);
     presence.textContent = playerIsOnline(profile) ? "ONLINE NOW" : "PLAYER PROFILE";
     presence.classList.toggle("friend-online", playerIsOnline(profile));
