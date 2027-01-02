@@ -434,6 +434,18 @@
   .level-progress small { display:block; margin-top:5px; color:#93c5fd; font-size:9px; }
   .profile-customizer-status { min-height:16px; color:var(--oeg-muted); font-size:10px; }
   .profile-customizer-status.error { color:#f3a49a; }
+  .profile-privacy{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;padding:10px;border:1px solid #234b70;border-radius:8px;background:#071426}
+  .profile-privacy label{display:flex;align-items:center;gap:7px;color:#bfdbfe;font-size:10px;font-weight:800}
+  .profile-collections{display:grid;gap:12px;margin-top:14px}
+  .collection-block{padding:12px;border:1px solid #1e427d;border-radius:9px;background:#050d1c}
+  .collection-block h4{color:#7dd3fc;font-size:11px;letter-spacing:.1em;margin-bottom:8px}
+  .collection-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:7px}
+  .award-card{display:flex;align-items:center;gap:9px;min-width:0;padding:9px;border:1px solid #234b70;border-radius:8px;background:#081120}
+  .award-card.locked{opacity:.48;filter:saturate(.35)}
+  .award-card strong{display:block;color:#e8f1ff;font-size:10px}.award-card small{display:block;margin-top:3px;color:#93c5fd;font-size:9px;line-height:1.35}
+  .tetromino{display:grid;grid-template-columns:repeat(4,9px);grid-template-rows:repeat(4,9px);gap:2px;flex:0 0 auto;filter:drop-shadow(0 0 5px var(--piece-glow))}
+  .tetromino i{display:block;width:9px;height:9px;border-radius:2px;background:transparent}
+  .tetromino i.on{background:var(--piece-color);box-shadow:inset 0 0 0 1px #ffffff35,0 0 5px var(--piece-glow)}
   @media(max-width:480px) { .profile-editor { grid-template-columns:1fr; } .profile-editor-fields { grid-template-columns:1fr auto; } }
   .friends-panel { display:none; width:100%; max-width:780px; padding:16px; background:#101710; border:1px solid #344331; border-radius:5px; }
   .menu-screen.friends-open .main-menu { display:none; }
@@ -839,6 +851,14 @@ canvas#board { border-radius:0!important; }
         </div>
       </div>
       <div class="level-progress" id="profileLevelProgress"><div class="level-progress-head"><span id="profileLevelLabel">LVL 1</span><span id="profileXpLabel">0 / 100 XP</span></div><div class="level-progress-track"><div class="level-progress-fill" id="profileLevelFill"></div></div><small id="profileNextLevelLabel">100 XP TO LVL 2</small></div>
+      <div class="profile-privacy">
+        <label><input type="checkbox" id="showAchievementsToggle" checked> SHOW ACHIEVEMENTS ON PUBLIC PROFILE</label>
+        <label><input type="checkbox" id="showTrophiesToggle" checked> SHOW TROPHIES ON PUBLIC PROFILE</label>
+      </div>
+      <div class="profile-collections">
+        <section class="collection-block"><h4>YOUR ACHIEVEMENTS</h4><div class="collection-grid" id="ownAchievementsGrid"></div></section>
+        <section class="collection-block"><h4>YOUR TROPHIES</h4><div class="collection-grid" id="ownTrophiesGrid"></div></section>
+      </div>
       <div class="profile-customizer-actions">
         <button class="pill active" id="saveProfileBtn" type="button">SAVE PROFILE</button>
         <button class="pill" id="removeProfilePictureBtn" type="button">REMOVE PICTURE</button>
@@ -1364,6 +1384,7 @@ function showMultiplayerResults(playerIds) {
   if (!isDummyMatch && activeMatchId && auth.currentUser && winner.length === 1) {
     const matchId = activeMatchId;
     recordMultiplayerResult(matchId, winner[0].uid).then(result => {
+      awardMatchMilestones(matchId,playerIds,winner[0].uid).catch(error=>console.warn("Achievement award failed",error));
       const subtitle = document.getElementById("matchResultsSubtitle");
       if (result === "saved") subtitle.textContent += " · STATS SAVED";
       else if (result === "already") subtitle.textContent += " · STATS ALREADY SAVED";
@@ -1932,7 +1953,13 @@ const profileRingInput = document.getElementById("profileRingColor");
 const profilePreviewEl = document.getElementById("profilePreviewAvatar");
 const profileStatusEl = document.getElementById("profileStatus");
 
-let currentProfile = { displayName: "", avatarDataUrl: "", ringColor: "#61d095", xp: 0, level: 1, lastXpAwardId: "" };
+let currentProfile = { displayName:"",avatarDataUrl:"",ringColor:"#61d095",xp:0,level:1,lastXpAwardId:"",showAchievements:true,showTrophies:true,isDeveloper:false };
+const DEV_ACCOUNT_EMAIL="over.engineered.games@gmail.com";
+const ACHIEVEMENT_CATALOG={"first-match":{title:"FIRST DROP",detail:"Complete your first multiplayer match.",piece:"T",tier:1},"first-win":{title:"FIRST VICTORY",detail:"Win a multiplayer match.",piece:"L",tier:2},"dev-match":{title:"DEVELOPER ENCOUNTER",detail:"Complete a match with an OEG developer.",piece:"I",tier:5}};
+const TROPHY_CATALOG={"first-match":{title:"MATCH MAKER",detail:"Your first completed multiplayer match.",piece:"T",tier:2},"first-win":{title:"VICTORY CUP",detail:"Win your first multiplayer match.",piece:"L",tier:3},"dev-match":{title:"OEG INSIDER",detail:"You played a completed match with an OEG developer.",piece:"I",tier:5}};
+const PIECE_TIERS=["#315b7a","#428bb8","#5bc5f2","#a2e7ff","#ffffff"];
+const PIECE_SHAPES={T:[0,1,2,5],L:[0,4,8,9],I:[4,5,6,7]};
+const showAchievementsToggle=document.getElementById("showAchievementsToggle"),showTrophiesToggle=document.getElementById("showTrophiesToggle");
 let profileHeartbeatTimer = null;
 let friendsRefreshTimer = null;
 let friendsLoadId = 0;
@@ -1994,6 +2021,10 @@ async function awardPlayerXP(rawScore, multiplier = 1, awardId = "") {
   return outcome;
 }
 
+function awardPiece(piece,tier){const cells=new Set(PIECE_SHAPES[piece]||PIECE_SHAPES.T),color=PIECE_TIERS[Math.max(0,Math.min(4,tier-1))];return '<span class="tetromino" style="--piece-color:'+color+';--piece-glow:'+color+'">'+Array.from({length:16},(_,i)=>'<i class="'+(cells.has(i)?"on":"")+'"></i>').join("")+'</span>';}
+function renderAwards(root,catalog,ids,locked=true){if(!root)return;root.replaceChildren();Object.entries(catalog).forEach(([id,item])=>{const yes=ids.includes(id);if(!locked&&!yes)return;const card=document.createElement("article");card.className="award-card"+(yes?"":" locked");card.innerHTML=awardPiece(item.piece,item.tier);const copy=document.createElement("div"),title=document.createElement("strong"),detail=document.createElement("small");title.textContent=yes?item.title:"???";detail.textContent=yes?item.detail:"LOCKED · "+item.detail;copy.append(title,detail);card.append(copy);root.append(card);});}
+async function loadAwards(uid){const [a,t]=await Promise.all([getDocs(collection(db,"profiles",uid,"achievements")),getDocs(collection(db,"profiles",uid,"trophies"))]);const achievements=a.docs.map(x=>x.id),trophies=t.docs.map(x=>x.id);if(auth?.currentUser?.uid===uid){renderAwards(document.getElementById("ownAchievementsGrid"),ACHIEVEMENT_CATALOG,achievements);renderAwards(document.getElementById("ownTrophiesGrid"),TROPHY_CATALOG,trophies);}return{achievements,trophies};}
+async function awardMatchMilestones(matchId,playerIds,winnerUid){const user=auth?.currentUser;if(!user||!db)return;let devUid=null;for(const uid of playerIds.filter(x=>x!==user.uid)){const snap=await getDoc(doc(db,"profiles",uid));if(snap.exists()&&snap.data().isDeveloper===true){devUid=uid;break;}}const ids=["first-match"];if(winnerUid===user.uid)ids.push("first-win");if(devUid)ids.push("dev-match");for(const id of ids){const ref=doc(db,"profiles",user.uid,"achievements",id);if((await getDoc(ref)).exists())continue;const data={uid:user.uid,achievementId:id,matchId,createdAt:serverTimestamp()};if(id==="dev-match")data.developerUid=devUid;await setDoc(ref,data);await setDoc(doc(db,"profiles",user.uid,"trophies",id),{uid:user.uid,trophyId:id,matchId,createdAt:serverTimestamp()});const el=document.getElementById("profileStatus");if(el)el.textContent="ACHIEVEMENT UNLOCKED · "+ACHIEVEMENT_CATALOG[id].title;}await loadAwards(user.uid);}
 function profileLabel(profile, fallback = "PLAYER") {
   const label = typeof profile.displayName === "string" ? profile.displayName.trim() : "";
   return label || fallback || "PLAYER";
@@ -2020,7 +2051,10 @@ async function loadPlayerProfile(user) {
       avatarDataUrl: typeof profile.avatarDataUrl === "string" ? profile.avatarDataUrl : "",
       ringColor: /^#[0-9a-f]{6}$/i.test(profile.ringColor || "") ? profile.ringColor : "#61d095",
       xp: Math.max(0, Number(profile.xp || 0)), level: Math.max(1, Number(profile.level || 1)),
-      lastXpAwardId: typeof profile.lastXpAwardId === "string" ? profile.lastXpAwardId : ""
+      lastXpAwardId: typeof profile.lastXpAwardId === "string" ? profile.lastXpAwardId : "",
+      showAchievements: profile.showAchievements !== false,
+      showTrophies: profile.showTrophies !== false,
+      isDeveloper: Boolean(user.emailVerified && user.email?.toLowerCase() === DEV_ACCOUNT_EMAIL)
     };
     await setDoc(profileRef, {
       ...currentProfile,
@@ -2031,6 +2065,8 @@ async function loadPlayerProfile(user) {
     profileRingInput.value = currentProfile.ringColor;
     renderProfileAvatar(profilePreviewEl, currentProfile, currentProfile.displayName);
     renderLevelProgress(currentProfile);
+    showAchievementsToggle.checked=currentProfile.showAchievements;showTrophiesToggle.checked=currentProfile.showTrophies;
+    await loadAwards(user.uid);
     identityEl.textContent = "Signed in as " + currentProfile.displayName;
     profileStatusEl.textContent = profileSnap.exists() ? "Profile saved to your account." : "Set up your player profile.";
     startProfileHeartbeat(user);
@@ -2095,6 +2131,8 @@ document.getElementById("removeProfilePictureBtn").addEventListener("click", () 
   profileStatusEl.textContent = "Picture removed. Save your profile to apply the change.";
 });
 
+showAchievementsToggle.addEventListener("change",()=>{currentProfile.showAchievements=showAchievementsToggle.checked;});
+showTrophiesToggle.addEventListener("change",()=>{currentProfile.showTrophies=showTrophiesToggle.checked;});
 document.getElementById("saveProfileBtn").addEventListener("click", async () => {
   const user = auth?.currentUser;
   if (!user || !db) {
@@ -2117,6 +2155,8 @@ document.getElementById("saveProfileBtn").addEventListener("click", async () => 
       displayName,
       avatarDataUrl: currentProfile.avatarDataUrl || "",
       ringColor: /^#[0-9a-f]{6}$/i.test(profileRingInput.value) ? profileRingInput.value : "#61d095",
+      showAchievements:showAchievementsToggle.checked,showTrophies:showTrophiesToggle.checked,
+      isDeveloper:Boolean(auth.currentUser.emailVerified&&auth.currentUser.email?.toLowerCase()===DEV_ACCOUNT_EMAIL),
       xp: Math.max(0, Number(currentProfile.xp || 0)), level: Math.max(1, Number(currentProfile.level || 1)),
       lastXpAwardId: currentProfile.lastXpAwardId || "",
       updatedAt: serverTimestamp(),
@@ -2236,6 +2276,7 @@ async function openPlayerProfile(uid, fallbackProfile = {}) {
       getDocs(query(collection(db, "scores"), where("uid", "==", uid)))
     ]);
     const profile = profileSnap.exists() ? profileSnap.data() : fallbackProfile;
+    const awards=(profile.showAchievements===false&&profile.showTrophies===false)?{achievements:[],trophies:[]}:await loadAwards(uid);
     const multiplayerStats = statsSnap.exists() ? statsSnap.data() : {};
     const displayName = profileLabel(profile, profileLabel(fallbackProfile, "PLAYER"));
     name.textContent = displayName;
@@ -2291,6 +2332,8 @@ async function openPlayerProfile(uid, fallbackProfile = {}) {
     const levelData = levelFromXP(profile.xp || 0);
     addProfileStat(statsRoot, "LEVEL", "LVL " + levelData.level);
     addProfileStat(statsRoot, "TOTAL XP", Number(profile.xp || 0).toLocaleString());
+    if(profile.showAchievements!==false){const s=document.createElement("section");s.className="collection-block";const t=document.createElement("h4");t.textContent="ACHIEVEMENTS";const g=document.createElement("div");g.className="collection-grid";renderAwards(g,ACHIEVEMENT_CATALOG,awards.achievements,false);s.append(t,g);statsRoot.append(s);}else addProfileStat(statsRoot,"ACHIEVEMENTS","HIDDEN BY PLAYER");
+    if(profile.showTrophies!==false){const s=document.createElement("section");s.className="collection-block";const t=document.createElement("h4");t.textContent="TROPHIES";const g=document.createElement("div");g.className="collection-grid";renderAwards(g,TROPHY_CATALOG,awards.trophies,false);s.append(t,g);statsRoot.append(s);}else addProfileStat(statsRoot,"TROPHIES","HIDDEN BY PLAYER");
     status.textContent = "PLAYER STATS · SCORES AND RANKS UPDATE FROM THE LIVE LEADERBOARDS.";
   } catch (error) {
     if (loadId !== playerProfileLoadId) return;
