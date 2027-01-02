@@ -660,11 +660,11 @@ canvas#board { border-radius:0!important; }
       width: min(100%, 340px);
       max-width: 340px;
       display: grid;
-      grid-template-columns: repeat(4, minmax(0,1fr));
+      grid-template-columns: repeat(2, minmax(0,1fr));
       grid-template-areas:
-        "left left rotate rotate"
-        "down down drop drop"
-        "right right swap swap";
+        "rotate left"
+        "drop right"
+        "swap down";
       gap: 5px;
       padding: 5px;
       margin: 0 auto;
