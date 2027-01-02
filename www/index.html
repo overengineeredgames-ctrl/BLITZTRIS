@@ -3574,7 +3574,7 @@ function renderShop() {
   modeLabelEl.textContent = "Score · " + mode + " (" + MODES[mode].bagSize + "-Bag)";
   nextRowEl.style.display = MODES[mode].hideNext ? "none" : "flex";
   lockedBadgeEl.style.display = MODES[mode].hideNext ? "block" : "none";
-  shopLabelEl.textContent = mode === "Hard" ? "Rotating Slot (1 / Lock)" : "One-Time Items";
+  shopLabelEl.textContent = sprintActive ? "Items disabled in Sprint" : (mode === "Hard" ? "Rotating Slot (1 / Lock)" : "One-Time Items");
 
   const visibleIds = mode === "Hard" ? [ITEM_ORDER[hardSlotIndex]] : ITEM_ORDER;
   itemListEl.innerHTML = "";
@@ -3585,7 +3585,7 @@ function renderShop() {
     const blockedHard = mode === "Hard" && hardBoughtThisLock;
     const btn = document.createElement("button");
     btn.className = "item-btn";
-    btn.disabled = over || used || blockedHard || score < cost;
+    btn.disabled = sprintActive || over || used || blockedHard || score < cost;
     btn.innerHTML =
       '<div class="item-top"><span>[' + meta.key + "] " + meta.name + '</span><span class="item-cost">' +
       (used ? "USED" : cost + " pts") +
@@ -3595,6 +3595,7 @@ function renderShop() {
   }
 
   const notes = [];
+  if (sprintActive) notes.push("ITEMS DISABLED IN SPRINT");
   if (phaseActive) notes.push("PHASE OVERDRIVE");
   if (antiGravActive) notes.push("TAP A FLOATING BLOCK");
   const rem = slowUntil - performance.now();
