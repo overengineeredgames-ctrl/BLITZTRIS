@@ -933,7 +933,7 @@ document.getElementById("soloNormalBtn").addEventListener("click", () => {
   gameStarted = false;
   awaitingStart = true;
   startOverlayTitleEl.textContent = "READY?";
-  startOverlayHintEl.textContent = "PRESS S TO START";
+  startOverlayHintEl.textContent = isMobile ? "TAP THE GAME BOARD TO START" : "PRESS S TO START";
   startOverlayEl.classList.add("show");
 });
 document.getElementById("soloSprintBtn").addEventListener("click", () => {
@@ -3026,6 +3026,7 @@ function applyDeviceMode() {
   document.body.classList.toggle("mode-mobile", isMobile);
   document.body.classList.toggle("mode-pc", !isMobile);
   deviceToggleBtn.textContent = isMobile ? "MOBILE" : "PC";
+  if (awaitingStart && startOverlayEl) startOverlayHintEl.textContent = isMobile ? "TAP THE GAME BOARD TO START" : "PRESS S TO START";
   cellSize = isMobile ? 20 : 30;
   boardCanvas.width = COLS * cellSize;
   boardCanvas.height = ROWS * cellSize;
@@ -3793,16 +3794,28 @@ boardCanvas.addEventListener("pointerdown", (e) => {
   if (idx >= 0) launchAntiGravBlock(idx);
 });
 
+function beginSoloCountdown() {
+  if (!awaitingStart || countdownEndsAt > 0) return;
+  awaitingStart = false;
+  countdownEndsAt = performance.now() + 5000;
+  startOverlayTitleEl.textContent = "5";
+  startOverlayHintEl.textContent = "GET READY";
+}
+
+boardShell.addEventListener("pointerdown", (e) => {
+  if (isMobile && awaitingStart) {
+    e.preventDefault();
+    beginSoloCountdown();
+  }
+});
+
 document.addEventListener("keydown", (e) => {
   if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(e.code)) {
     e.preventDefault();
   }
-  if (e.code === "KeyS" && awaitingStart) {
+  if (e.code === "KeyS" && awaitingStart && !isMobile) {
     e.preventDefault();
-    awaitingStart = false;
-    countdownEndsAt = performance.now() + 5000;
-    startOverlayTitleEl.textContent = "5";
-    startOverlayHintEl.textContent = "GET READY";
+    beginSoloCountdown();
     return;
   }
   if (awaitingStart || countdownEndsAt > 0) return;
