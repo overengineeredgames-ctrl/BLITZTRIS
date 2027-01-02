@@ -3550,8 +3550,13 @@ window.applyBlitzAttack = function(type, attackerName) {
   }
 };
 
-function stackReachedSpawnZone() {
-  return board.slice(0, 4).some(row => row.some(Boolean));
+function pieceLocksAboveBoard(mat, px, py) {
+  for (let y = 0; y < mat.length; y++) {
+    for (let x = 0; x < mat[y].length; x++) {
+      if (mat[y][x] && py + y < 0) return true;
+    }
+  }
+  return false;
 }
 
 function endRun() {
@@ -3583,8 +3588,7 @@ function spawnNext() {
   ensureQueue();
   current = makePiece(type);
   eyeHint = null;
-  if (stackReachedSpawnZone() || collides(board, current.mat, current.x, current.y)) endRun();
-
+  if (collides(board, current.mat, current.x, current.y)) endRun();
 }
 
 function resetPhaseState() {
@@ -3594,6 +3598,8 @@ function resetPhaseState() {
 }
 
 function lockPieceAt(px, py) {
+  if (!current || over) return;
+  if (pieceLocksAboveBoard(current.mat, px, py)) { endRun(); return; }
   const analysis = analyzeCurrent();
   const res = placeAndClear(board, current.mat, px, py, current.color, true);
   let gain = 20;
@@ -3610,7 +3616,6 @@ function lockPieceAt(px, py) {
   }
   board = res.board;
   score += gain;
-  if (stackReachedSpawnZone()) { endRun(); return; }
   lines += res.cleared;
   lastRatingEl.textContent = tag + " LOCK: +" + gain;
   resetPhaseState();
