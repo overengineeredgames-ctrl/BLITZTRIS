@@ -3555,7 +3555,7 @@ function spawnNext() {
   current = makePiece(type);
   eyeHint = null;
   // Top-out: once locked blocks occupy the ceiling row, the stack has reached the spawn zone.
-  if (board[0].some(Boolean) || collides(board, current.mat, current.x, current.y)) {
+  if (board[0].some(Boolean) || board[1].some(Boolean) || collides(board, current.mat, current.x, current.y)) {
     over = true;
     finalStatsEl.textContent = "Score: " + score + " · Time: " + timerEl.textContent;
     const xpStatusEl = document.getElementById("xpAwardStatus");
