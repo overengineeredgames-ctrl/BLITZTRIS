@@ -3421,7 +3421,7 @@ function launchAntiGravBlock(idx) {
 }
 
 function triggerItem(id) {
-  if (over || !current) return;
+  if (sprintActive || over || !current) return;
   if (usedItems[id]) return;
   if (mode === "Hard") {
     if (hardBoughtThisLock || ITEM_ORDER[hardSlotIndex] !== id) return;
@@ -3510,7 +3510,6 @@ function renderShop() {
 
 function tryMove(dx, dy) {
   if (over || !current || antiGravActive) return false;
-  beginSprintClock();
   if (phaseActive) {
     if (!outOfBounds(current.mat, current.x + dx, current.y + dy)) {
       current.x += dx;
@@ -3561,8 +3560,8 @@ function hardDrop() {
   dropAcc = 0;
 }
 
-function startRun(newMode) {
-  sprintActive = false; sprintStarted = false; sprintFinished = false; sprintSeed = "";
+function startRun(newMode, keepSprint = false) {
+  if (!keepSprint) { sprintActive = false; sprintStarted = false; sprintFinished = false; sprintSeed = ""; }
   if (newMode) mode = newMode;
   gameStarted = true;
   awaitingStart = false;
@@ -3821,8 +3820,8 @@ function startSprint(useDaily) {
   const custom=document.getElementById("sprintSeedInput").value.trim();
   sprintSeed=useDaily?dailySprintSeed():(custom||dailySprintSeed());
   sprintActive=true; sprintStarted=false; sprintFinished=false; sprintRngState=hashSprintSeed(sprintSeed); sprintStartAt=0; sprintElapsedMs=0;
-  startRun(mode);
-  sprintActive=true; sprintStarted=false; sprintFinished=false; sprintSeed=useDaily?dailySprintSeed():(custom||dailySprintSeed()); sprintRngState=hashSprintSeed(sprintSeed); runStart=0; timerEl.textContent="0.000s";
+  startRun(mode, true);
+  sprintActive=true; sprintStarted=false; sprintFinished=false; runStart=0; timerEl.textContent="0.000s";
   document.getElementById("xpAwardStatus").textContent="Sprint mode · 40 lines · items disabled";
   sprintMetaEl.textContent=(useDaily?"DAILY":"CUSTOM")+" · "+mode+" · SEED "+sprintSeed+" · timer starts on first move";
 }
@@ -3830,11 +3829,12 @@ document.getElementById("dailySprintBtn").addEventListener("click",()=>startSpri
 document.getElementById("customSprintBtn").addEventListener("click",()=>startSprint(false));
 document.getElementById("restartBtn").addEventListener("click", () => sprintActive ? startSprint(document.getElementById("sprintSeedInput").value.trim()==="") : startRun(mode));
 document.getElementById("retryBtn").addEventListener("click", () => sprintActive ? startSprint(document.getElementById("sprintSeedInput").value.trim()==="") : startRun(mode));
-document.getElementById("tLeft").addEventListener("click", () => tryMove(-1, 0));
-document.getElementById("tRight").addEventListener("click", () => tryMove(1, 0));
-document.getElementById("tRotate").addEventListener("click", tryRotate);
+document.getElementById("tLeft").addEventListener("click", () => { beginSprintClock(); tryMove(-1, 0); });
+document.getElementById("tRight").addEventListener("click", () => { beginSprintClock(); tryMove(1, 0); });
+document.getElementById("tRotate").addEventListener("click", () => { beginSprintClock(); tryRotate(); });
 document.getElementById("tDown").addEventListener("click", () => {
   if (over || !current) return;
+  beginSprintClock();
   if (phaseActive) stepPhaseDown();
   else if (!tryMove(0, 1)) lockPieceAt(current.x, current.y);
 });
